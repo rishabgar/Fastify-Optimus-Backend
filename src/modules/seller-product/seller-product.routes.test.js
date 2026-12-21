@@ -70,9 +70,15 @@ test("available master products requires seller authentication and validates pag
     url: `/product/seller/available/${shopId}?limit=101`,
     headers: { authorization: `Bearer ${await sellerToken(app)}` },
   });
+  const invalidCategory = await app.inject({
+    method: "GET",
+    url: `/product/seller/available/${shopId}?product_category_id=invalid`,
+    headers: { authorization: `Bearer ${await sellerToken(app)}` },
+  });
 
   assert.equal(unauthenticated.statusCode, 401);
   assert.equal(invalidQuery.statusCode, 400);
+  assert.equal(invalidCategory.statusCode, 400);
 });
 
 test("available master products derives the seller from JWT", async (t) => {
@@ -90,7 +96,7 @@ test("available master products derives the seller from JWT", async (t) => {
 
   const response = await app.inject({
     method: "GET",
-    url: `/product/seller/available/${shopId}?search=rice`,
+    url: `/product/seller/available/${shopId}?search=rice&product_category_id=${variantId}`,
     headers: { authorization: `Bearer ${await sellerToken(app)}` },
   });
 
@@ -98,7 +104,7 @@ test("available master products derives the seller from JWT", async (t) => {
   assert.deepEqual({ ...received, query: { ...received.query } }, {
     receivedShopId: shopId,
     receivedSellerId: sellerId,
-    query: { page: 1, limit: 20, search: "rice" },
+    query: { page: 1, limit: 20, search: "rice", product_category_id: variantId },
   });
   assert.deepEqual(response.json().data.items, [
     { product_id: productId, product_name: "Rice" },

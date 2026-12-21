@@ -9,6 +9,14 @@ export const paginationQuerySchema = {
   },
 };
 
+export const sellerEarningsQuerySchema = {
+  ...paginationQuerySchema,
+  properties: {
+    ...paginationQuerySchema.properties,
+    period: { type: "string", enum: ["today"] },
+  },
+};
+
 export const idempotencyHeadersSchema = {
   type: "object",
   properties: {

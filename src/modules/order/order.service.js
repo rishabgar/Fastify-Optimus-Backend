@@ -4,19 +4,21 @@ import { runInTransaction } from "../../shared/database/transaction.js";
 import cartModel from "../cart/cart.model.js";
 import couponModel from "../coupon/coupon.model.js";
 import userCouponModel from "../coupon/user-coupon.model.js";
+import { consumeInventory, releaseInventory, reserveInventory } from "../inventory/inventory.service.js";
 import productModel from "../product/product.model.js";
 import sellerProductModel from "../seller-product/seller-product.model.js";
 import shopModel from "../shop/shop.model.js";
 import { userModel } from "../user/user.model.js";
 import { createRewardService } from "../reward/reward.service.js";
-import { activeShopOrders, deriveParentStatus, orderNumber, otp } from "./order.logic.js";
+import {
+  activeShopOrders, couponDiscount, deriveParentStatus, isOtpCurrent, kolkataDayRange, onlinePayable, orderNumber,
+  otp, otpAttemptLimit, otpExpiresAt, readPlatformCommission, remainingOrderPricing, roundMoney as r2, shopOrderEarnings,
+} from "./order.logic.js";
 import orderHistoryModel from "./order-history.model.js";
 import orderModel from "./order.model.js";
 import deliveryEarningModel from "./delivery-earning.model.js";
 
 const terminalShopStatuses = new Set(["rejected", "cancelled", "delivered"]);
-const r2 = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
-const commissionPct = () => Math.min(Math.max(Number(process.env.PLATFORM_COMMISSION_PCT) || 10, 0), 100);
 const deliveryFee = () => Math.max(Number(process.env.DELIVERY_FEE) || 0, 0);
 
 function fail(statusCode, message) { throw new HttpError(statusCode, message); }
@@ -69,6 +71,11 @@ function shopOrderResponse(shop, { includeFinancials = false } = {}) {
   };
 }
 
+function otpResponse(field, challenge) {
+  if (!isOtpCurrent(challenge) || challenge.verified_at || challenge.attempts >= otpAttemptLimit) return {};
+  return { [field]: { code: challenge.code, generated_at: challenge.generated_at, expires_at: otpExpiresAt(challenge) } };
+}
+
 function addressResponse(address) {
   return {
     recipient_name: address.recipient_name,
@@ -79,18 +86,19 @@ function addressResponse(address) {
 }
 
 function customerOrderResponse(order) {
+  const { payable_at_placement, ...pricing } = order.pricing;
   return {
     order_id: order._id,
     order_number: order.order_number,
     status: order.status,
     delivery_address: addressResponse(order.delivery_address),
     shop_orders: order.shop_orders.map((shop) => shopOrderResponse(shop)),
-    pricing: order.pricing,
+    pricing,
     ...(order.coupon?.coupon_id ? { coupon: { code: order.coupon.code, discount_at_placement: order.coupon.discount_at_placement } } : {}),
     payment_method: order.payment_method,
     payment_status: order.payment_status,
     ...(order.delivery?.partner_snapshot ? { delivery_partner: order.delivery.partner_snapshot } : {}),
-    ...(order.delivery?.customer_otp?.code ? { customer_otp: { code: order.delivery.customer_otp.code, generated_at: order.delivery.customer_otp.generated_at } } : {}),
+    ...(order.status === "out_for_delivery" ? otpResponse("customer_otp", order.delivery?.customer_otp) : {}),
   };
 }
 
@@ -104,7 +112,10 @@ function sellerOrderResponse(order, sellerId) {
     payment_status: order.payment_status,
     shop_orders: order.shop_orders
       .filter((shop) => String(shop.seller_id) === String(sellerId))
-      .map((shop) => shopOrderResponse(shop, { includeFinancials: true })),
+      .map((shop) => ({
+        ...shopOrderResponse(shop, { includeFinancials: true }),
+        ...(shop.status === "packed" ? otpResponse("pickup_otp", shop.pickup_otp) : {}),
+      })),
   };
 }
 
@@ -118,6 +129,7 @@ function deliveryOrderResponse(order) {
     shop_orders: order.shop_orders.map((shop) => shopOrderResponse(shop)),
     payment_method: order.payment_method,
     payment_status: order.payment_status,
+    ...(order.delivery?.partner_id ? { payable_amount: order.pricing.payable_amount } : {}),
     ...(order.delivery?.assigned_at ? { assigned_at: order.delivery.assigned_at } : {}),
     ...(order.delivery?.delivered_at ? { delivered_at: order.delivery.delivered_at } : {}),
     ...(order.delivery?.earning_amount != null ? { earning_amount: order.delivery.earning_amount } : {}),
@@ -168,7 +180,6 @@ async function resolveLine(line, session) {
   if (master && (!masterVariant || !masterVariant.is_active)) fail(409, "A cart product variant is unavailable");
   return {
     sellerProduct,
-    variant,
     shop,
     snapshot: {
       seller_product_id: sellerProduct._id,
@@ -191,25 +202,7 @@ async function resolveLine(line, session) {
   };
 }
 
-async function reserveLine(line, session) {
-  const result = await sellerProductModel.updateOne(
-    { _id: line.sellerProduct._id, variants: { $elemMatch: { _id: line.variant._id, is_active: true, available_quantity: { $gte: line.snapshot.quantity } } } },
-    { $inc: { "variants.$.available_quantity": -line.snapshot.quantity, "variants.$.reserved_quantity": line.snapshot.quantity } },
-    { session },
-  );
-  if (result.modifiedCount !== 1) fail(409, "Inventory changed during checkout");
-}
-
-async function releaseLine(item, session) {
-  const released = await sellerProductModel.updateOne(
-    { _id: item.seller_product_id, variants: { $elemMatch: { _id: item.variant_id, reserved_quantity: { $gte: item.quantity } } } },
-    { $inc: { "variants.$.available_quantity": item.quantity, "variants.$.reserved_quantity": -item.quantity } },
-    { session },
-  );
-  if (released.modifiedCount !== 1) fail(409, "Inventory changed during cancellation");
-}
-
-function buildShopOrders(lines, customerId) {
+function buildShopOrders(lines, customerId, commissionPct) {
   const groups = new Map();
   for (const line of lines) {
     const key = String(line.shop._id);
@@ -218,41 +211,111 @@ function buildShopOrders(lines, customerId) {
     groups.set(key, group);
   }
   return [...groups.values()].map((group) => {
-    const itemsTotal = r2(group.items.reduce((sum, item) => sum + item.line_total, 0));
-    const commissionAmount = r2(itemsTotal * commissionPct() / 100);
     return {
       shop_id: group.shop._id,
       seller_id: group.seller_id,
       status: "processing",
       shop_snapshot: { shop_name: group.shop.shop_name, shop_address: group.shop.shop_address, location: { type: "Point", coordinates: group.shop.seller_location.coordinates }, ...(group.shop.contact_phone ? { contact_phone: group.shop.contact_phone } : {}) },
       items: group.items,
-      items_total: itemsTotal,
-      commission_pct: commissionPct(),
-      commission_amount: commissionAmount,
-      seller_earning: r2(itemsTotal - commissionAmount),
+      ...shopOrderEarnings(group.items, commissionPct),
       timeline: [{ status: "processing", by: customerId }],
     };
   });
 }
 
-async function reserveCoupon(customerId, couponId, subtotal, session) {
-  if (!couponId) return { discount: 0, coupon: {} };
-  const [coupon, assignment] = await Promise.all([
-    couponModel.findOne({ _id: couponId, is_active: true, is_deleted: false }).session(session).lean(),
-    userCouponModel.findOne({ user_id: customerId, coupon_id: couponId, status: "assigned" }).session(session).lean(),
-  ]);
-  if (!coupon || !assignment || (coupon.start_date && coupon.start_date > new Date()) || (coupon.end_date && coupon.end_date < new Date()) || subtotal < coupon.min_order_value) fail(409, "Coupon is not available");
+async function reserveCoupon(customerId, couponId, subtotal, orderId, session) {
+  if (!couponId) return { discount: 0 };
+  const coupon = await couponModel.findOne({ _id: couponId, is_active: true, is_deleted: false }).session(session).lean();
+  if (!coupon || (coupon.start_date && coupon.start_date > new Date()) || (coupon.end_date && coupon.end_date < new Date()) || subtotal < coupon.min_order_value) fail(409, "Coupon is not available");
   if (coupon.is_first_order) {
-    const [activeCount, historyCount] = await Promise.all([
-      orderModel.countDocuments({ customer_id: customerId, status: { $ne: "cancelled" } }).session(session),
-      orderHistoryModel.countDocuments({ customer_id: customerId, status: { $ne: "cancelled" } }).session(session),
-    ]);
-    if (activeCount || historyCount) fail(409, "Coupon is valid only for a first order");
+    const previousOrder = { customer_id: customerId, status: { $ne: "cancelled" } };
+    if (await orderModel.exists(previousOrder).session(session) || await orderHistoryModel.exists(previousOrder).session(session)) {
+      fail(409, "Coupon is valid only for a first order");
+    }
   }
-  const discount = r2(Math.min(subtotal, coupon.type === "percentage" ? Math.min(subtotal * coupon.value / 100, coupon.max_discount ?? Infinity) : coupon.value));
-  const reserved = await userCouponModel.updateOne({ _id: assignment._id, status: "assigned" }, { $set: { status: "reserved", reserved_at: new Date() } }, { session });
+  const discount = couponDiscount(coupon, subtotal);
+  const reserved = await userCouponModel.updateOne(
+    { user_id: customerId, coupon_id: couponId, status: "assigned" },
+    { $set: { status: "reserved", reserved_at: new Date(), order_id: orderId } },
+    { session },
+  );
   if (reserved.modifiedCount !== 1) fail(409, "Coupon is no longer available");
-  return { discount, coupon: { coupon_id: coupon._id, code: coupon.code, type: coupon.type, value: coupon.value, discount_at_placement: discount } };
+  return {
+    discount,
+    coupon: {
+      coupon_id: coupon._id, code: coupon.code, type: coupon.type, value: coupon.value,
+      discount_at_placement: discount, min_order_value: coupon.min_order_value ?? 0,
+      ...(coupon.max_discount != null ? { max_discount: coupon.max_discount } : {}),
+    },
+  };
+}
+
+async function releaseCoupon(order, session) {
+  if (!order.coupon?.coupon_id) return;
+  const campaign = await couponModel.findById(order.coupon.coupon_id).select("end_date").session(session).lean();
+  const expired = !campaign || (campaign.end_date && campaign.end_date <= new Date());
+  await userCouponModel.updateOne(
+    { user_id: order.customer_id, coupon_id: order.coupon.coupon_id, order_id: order._id, status: { $in: ["reserved", "used"] } },
+    {
+      $set: { status: expired ? "expired" : "assigned" },
+      $unset: { reserved_at: 1, used_at: 1, order_id: 1 },
+    },
+    { session },
+  );
+}
+
+async function repriceAfterRejection(order, session) {
+  const cancelled = order.status === "cancelled";
+  let coupon = cancelled ? undefined : order.coupon;
+  if (coupon?.coupon_id && coupon.min_order_value == null) {
+    const campaign = await couponModel.findById(coupon.coupon_id).select("min_order_value max_discount").session(session).lean();
+    coupon = {
+      ...coupon.toObject(),
+      min_order_value: campaign?.min_order_value,
+      max_discount: Math.min(campaign?.max_discount ?? Infinity, coupon.discount_at_placement ?? Infinity),
+    };
+  }
+  const pricing = remainingOrderPricing(order, coupon);
+  order.set("pricing", {
+    ...order.pricing.toObject(),
+    payable_at_placement: order.pricing.payable_at_placement ?? order.pricing.payable_amount,
+    ...pricing,
+  });
+  if (order.coupon?.coupon_id && !pricing.coupon_discount) {
+    await releaseCoupon(order, session);
+    if (!cancelled) order.set("coupon", undefined);
+  }
+}
+
+function enableDelivery(order) {
+  if (order.status !== "out_for_delivery") return;
+  const amount = order.pricing.payable_amount;
+  if (order.payment_status === "pending" && !order.payment_id && onlinePayable(order.payment_method, amount) === 0) {
+    if (amount > 0) {
+      order.pricing.price_protection_discount = r2((order.pricing.price_protection_discount ?? 0) + amount);
+      order.pricing.payable_amount = 0;
+    }
+    order.payment_status = "not_required";
+  }
+  if (!order.delivery.customer_otp?.generated_at) {
+    order.delivery.customer_otp = otp();
+    order.payment_enabled_at = new Date();
+  }
+}
+
+async function matchOtp(order, challenge, code, label, session) {
+  if (!isOtpCurrent(challenge) || challenge.verified_at || challenge.attempts >= otpAttemptLimit) {
+    fail(409, `${label} OTP is unavailable`);
+  }
+  if (challenge.code === code) {
+    challenge.verified_at = new Date();
+    challenge.code = undefined;
+    return true;
+  }
+  challenge.attempts += 1;
+  // The caller reports an incorrect code after the attempt commits.
+  await order.save({ session });
+  return false;
 }
 
 async function archiveIfTerminal(order, session) {
@@ -269,7 +332,49 @@ async function paymentModelUpdateExpired(orderId, session) {
   await paymentModel.updateMany({ order_id: orderId, status: "created" }, { $set: { status: "failed", failure_reason: "order_cancelled", payment_link_expires_at: new Date() } }, { session });
 }
 
-export function createOrderService({ rewardService = createRewardService() } = {}) {
+async function freeDeliveryPartner(partnerId, session) {
+  if (!partnerId) return;
+  await userModel.updateOne({ _id: partnerId, active_orders: { $gt: 0 } }, { $inc: { active_orders: -1 } }, { session });
+  await userModel.updateOne({ _id: partnerId, active_orders: 0, delivery_partner_status: "busy" }, { $set: { delivery_partner_status: "available" } }, { session });
+}
+
+async function cancelOrder(order, { actorId, reason }, session) {
+  for (const shop of activeShopOrders(order)) {
+    for (const item of shop.items) await releaseInventory(item, session);
+    shop.status = "cancelled";
+    shop.timeline.push({ status: "cancelled", ...(actorId ? { by: actorId } : {}), ...(reason ? { note: reason } : {}) });
+  }
+  order.status = "cancelled";
+  order.cancellation = {
+    ...(actorId ? { cancelled_by: actorId } : {}),
+    ...(reason ? { reason } : {}),
+    cancelled_at: new Date(),
+  };
+  await order.save({ session });
+  await paymentModelUpdateExpired(order._id, session);
+  await releaseCoupon(order, session);
+  await freeDeliveryPartner(order.delivery?.partner_id, session);
+  await archiveIfTerminal(order, session);
+}
+
+export async function finalizeRefundCancellation({ orderId, adminId, reason, stockRecovered }, session) {
+  const order = await orderModel.findOne({ _id: orderId, payment_status: "refunded", status: { $nin: ["delivered", "cancelled"] } }).session(session);
+  if (!order) return;
+  if (!stockRecovered && activeShopOrders(order).some((shop) => shop.pickup_otp?.verified_at)) return;
+  await cancelOrder(order, { actorId: adminId, reason }, session);
+}
+
+function unpickedOrdersBefore(cutoff) {
+  return {
+    payment_status: "pending",
+    status: { $in: ["processing", "accepted", "packed"] },
+    createdAt: { $lte: cutoff },
+    "shop_orders.status": { $nin: ["out_for_delivery", "delivered"] },
+  };
+}
+
+export function createOrderService({ rewardService = createRewardService(), onlinePaymentAvailable = () => true, recordSellerDelivery } = {}) {
+  const commissionPct = readPlatformCommission();
   return {
     async place(customerId, input, idempotencyKey) {
       if (idempotencyKey) {
@@ -277,40 +382,50 @@ export function createOrderService({ rewardService = createRewardService() } = {
           ?? await orderHistoryModel.findOne({ customer_id: customerId, idempotency_key: idempotencyKey }).lean();
         if (existing) return customerOrderResponse(existing);
       }
-      let created;
       try {
-        await runInTransaction(async (session) => {
-        if (idempotencyKey) {
-          const existing = await orderModel.findOne({ customer_id: customerId, idempotency_key: idempotencyKey }).session(session)
-            ?? await orderHistoryModel.findOne({ customer_id: customerId, idempotency_key: idempotencyKey }).session(session);
-          if (existing) {
-            created = existing;
-            return;
+        const order = await runInTransaction(async (session) => {
+          if (idempotencyKey) {
+            const existing = await orderModel.findOne({ customer_id: customerId, idempotency_key: idempotencyKey }).session(session)
+              ?? await orderHistoryModel.findOne({ customer_id: customerId, idempotency_key: idempotencyKey }).session(session);
+            if (existing) return existing;
           }
-        }
-        const [customer, cart] = await Promise.all([userModel.findOne({ _id: customerId, is_deleted: false }).session(session), cartModel.findOne({ user_id: customerId }).session(session)]);
-        if (!customer) fail(404, "Customer not found");
-        if (!cart?.items?.length) fail(400, "Cart is empty");
-        const address = await resolveAddress(customer, input.address, session);
-        const lines = [];
-        for (const line of cart.items) lines.push(await resolveLine(line, session));
-        for (const line of lines) await reserveLine(line, session);
-        const shopOrders = buildShopOrders(lines, customerId);
-        const subtotal = r2(shopOrders.reduce((sum, shop) => sum + shop.items_total, 0));
-        const couponData = await reserveCoupon(customerId, input.coupon_id, subtotal, session);
-        const payableAmount = r2(Math.max(0, subtotal + deliveryFee() - couponData.discount));
-        [created] = await orderModel.create([{
-          order_number: orderNumber(), customer_id: customerId,
-          ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
-          customer_snapshot: { name: [customer.first_name, customer.last_name].filter(Boolean).join(" "), phone: customer.user_phone_no },
-          delivery_address: address, shop_orders: shopOrders, status: "processing",
-          pricing: { items_total_original: subtotal, items_total: subtotal, delivery_fee: deliveryFee(), coupon_discount: couponData.discount, platform_coupon_cost: couponData.discount, payable_amount: payableAmount },
-          coupon: couponData.coupon, payment_method: input.payment_method, payment_status: "pending",
-        }], { session });
-        if (input.coupon_id) await userCouponModel.updateOne({ user_id: customerId, coupon_id: input.coupon_id, status: "reserved" }, { $set: { status: "used", used_at: new Date(), order_id: created._id } }, { session });
-        const cleared = await cartModel.updateOne({ _id: cart._id }, { $set: { items: [] } }, { session });
-        if (cleared.modifiedCount !== 1) fail(409, "Cart changed during checkout");
+          const customer = await userModel.findOne({ _id: customerId, is_deleted: false }).session(session);
+          if (!customer) fail(404, "Customer not found");
+          const cart = await cartModel.findOne({ user_id: customerId }).session(session);
+          if (!cart?.items?.length) fail(400, "Cart is empty");
+          const address = await resolveAddress(customer, input.address, session);
+          const lines = [];
+          for (const line of cart.items) lines.push(await resolveLine(line, session));
+          for (const line of lines) await reserveInventory(line.snapshot, session);
+          const shopOrders = buildShopOrders(lines, customerId, commissionPct);
+          const subtotal = r2(shopOrders.reduce((sum, shop) => sum + shop.items_total, 0));
+          const orderId = new Types.ObjectId();
+          const couponData = await reserveCoupon(customerId, input.coupon_id, subtotal, orderId, session);
+          const fee = deliveryFee();
+          const balance = r2(Math.max(0, subtotal + fee - couponData.discount));
+          const payableAmount = onlinePayable(input.payment_method, balance);
+          if (input.payment_method === "online" && payableAmount > 0 && !onlinePaymentAvailable()) {
+            fail(503, "Online payment is currently unavailable");
+          }
+          const [created] = await orderModel.create([{
+            _id: orderId, order_number: orderNumber(), customer_id: customerId,
+            ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
+            customer_snapshot: { name: [customer.first_name, customer.last_name].filter(Boolean).join(" "), phone: customer.user_phone_no },
+            delivery_address: address, shop_orders: shopOrders, status: "processing",
+            pricing: {
+              items_total_original: subtotal, items_total: subtotal, delivery_fee: fee,
+              coupon_discount: couponData.discount, platform_coupon_cost: couponData.discount,
+              ...(balance > payableAmount ? { price_protection_discount: balance } : {}),
+              payable_at_placement: payableAmount, payable_amount: payableAmount,
+            },
+            ...(couponData.coupon ? { coupon: couponData.coupon } : {}),
+            payment_method: input.payment_method, payment_status: "pending",
+          }], { session });
+          const cleared = await cartModel.updateOne({ _id: cart._id }, { $set: { items: [] } }, { session });
+          if (cleared.modifiedCount !== 1) fail(409, "Cart changed during checkout");
+          return created;
         });
+        return customerOrderResponse(order.toObject());
       } catch (error) {
         if (idempotencyKey && error?.code === 11000) {
           const existing = await orderModel.findOne({ customer_id: customerId, idempotency_key: idempotencyKey }).lean()
@@ -319,7 +434,6 @@ export function createOrderService({ rewardService = createRewardService() } = {
         }
         throw error;
       }
-      return customerOrderResponse(created.toObject());
     },
 
     async preview(customerId) {
@@ -327,7 +441,7 @@ export function createOrderService({ rewardService = createRewardService() } = {
       if (!cart?.items?.length) fail(400, "Cart is empty");
       const lines = [];
       for (const line of cart.items) lines.push(await resolveLine(line));
-      const shopOrders = buildShopOrders(lines, customerId);
+      const shopOrders = buildShopOrders(lines, customerId, commissionPct);
       const subtotal = r2(shopOrders.reduce((sum, shop) => sum + shop.items_total, 0));
       return { shops: shopOrders.map((shop) => ({ shop_id: shop.shop_id, items: shop.items, items_total: shop.items_total })), items_total: subtotal, delivery_fee: deliveryFee(), coupon_discount: 0, payable_amount: r2(subtotal + deliveryFee()) };
     },
@@ -364,8 +478,10 @@ export function createOrderService({ rewardService = createRewardService() } = {
     },
     async sellerEarnings(sellerId, query) {
       const paging = pagination(query);
+      const match = { status: "delivered", payment_status: { $in: ["paid", "not_required"] }, "shop_orders.seller_id": new Types.ObjectId(sellerId) };
+      if (query?.period === "today") match["delivery.delivered_at"] = kolkataDayRange();
       const [result] = await orderHistoryModel.aggregate([
-        { $match: { status: "delivered", payment_status: "paid", "shop_orders.seller_id": new Types.ObjectId(sellerId) } },
+        { $match: match },
         { $unwind: "$shop_orders" },
         { $match: { "shop_orders.seller_id": new Types.ObjectId(sellerId), "shop_orders.status": "delivered" } },
         { $project: { _id: 0, order_id: "$_id", order_number: 1, shop_order_id: "$shop_orders._id", amount: "$shop_orders.seller_earning" } },
@@ -379,23 +495,30 @@ export function createOrderService({ rewardService = createRewardService() } = {
       return runInTransaction(async (session) => {
         const order = await orderModel.findOne({ _id: orderId, customer_id: customerId }).session(session);
         if (!order || ["delivered", "cancelled"].includes(order.status)) fail(404, "Order not found");
-        if (order.shop_orders.some((shop) => ["packed", "out_for_delivery", "delivered"].includes(shop.status))) fail(409, "Order can no longer be cancelled");
-        for (const shop of order.shop_orders) {
-          if (terminalShopStatuses.has(shop.status)) continue;
-          for (const item of shop.items) {
-            await releaseLine(item, session);
-          }
-          shop.status = "cancelled";
-          shop.timeline.push({ status: "cancelled", by: customerId, ...(reason ? { note: reason } : {}) });
+        if (["paid", "refunded"].includes(order.payment_status)) fail(409, "Contact customer care to cancel a paid order");
+        if (order.payment_method === "online" && order.payment_status === "pending" && order.payment_id) {
+          fail(409, "Online payment must be verified before this order can be cancelled");
         }
-        order.status = "cancelled";
-        order.cancellation = { cancelled_by: customerId, reason, cancelled_at: new Date() };
-        await order.save({ session });
-        await paymentModelUpdateExpired(order._id, session);
-        if (order.coupon?.coupon_id) await userCouponModel.updateOne({ user_id: customerId, coupon_id: order.coupon.coupon_id, status: "used", order_id: order._id }, { $set: { status: "assigned", reserved_at: null, used_at: null, order_id: null } }, { session });
-        await archiveIfTerminal(order, session);
+        if (order.shop_orders.some((shop) => ["packed", "out_for_delivery", "delivered"].includes(shop.status))) fail(409, "Order can no longer be cancelled");
+        await cancelOrder(order, { actorId: customerId, reason }, session);
         return customerOrderResponse(order.toObject());
       });
+    },
+
+    async expireUnpickedOrders(cutoff, { signal, onError }) {
+      const eligible = unpickedOrdersBefore(cutoff);
+      const candidates = orderModel.find(eligible).select("_id").lean().cursor({ batchSize: 100 });
+      for await (const { _id } of candidates) {
+        if (signal.aborted) break;
+        try {
+          await runInTransaction(async (session) => {
+            const order = await orderModel.findOne({ ...eligible, _id }).session(session);
+            if (order) await cancelOrder(order, { reason: "Pickup deadline expired" }, session);
+          });
+        } catch (error) {
+          onError(error, _id);
+        }
+      }
     },
 
     async sellerTransition(sellerId, { order_id: orderId, shop_order_id: shopOrderId }, status, reason) {
@@ -407,21 +530,17 @@ export function createOrderService({ rewardService = createRewardService() } = {
         const allowed = status === "accepted" ? shopOrder.status === "processing" : status === "packed" ? shopOrder.status === "accepted" : ["processing", "accepted"].includes(shopOrder.status);
         if (!allowed) fail(409, "Shop order cannot transition to this status");
         if (status === "rejected") {
-          for (const item of shopOrder.items) await releaseLine(item, session);
+          if (order.payment_status !== "pending") fail(409, "Shop order can no longer be repriced");
+          for (const item of shopOrder.items) await releaseInventory(item, session);
         }
         shopOrder.status = status;
         if (status === "rejected") shopOrder.rejection_reason = reason;
-        if (status === "packed") shopOrder.pickup_otp = { code: otp(), generated_at: new Date(), attempts: 0 };
+        if (status === "packed") shopOrder.pickup_otp = otp();
         shopOrder.timeline.push({ status, by: sellerId, ...(reason ? { note: reason } : {}) });
         order.status = deriveParentStatus(order);
+        if (status === "rejected") await repriceAfterRejection(order, session);
+        enableDelivery(order);
         await order.save({ session });
-        if (order.status === "cancelled" && order.coupon?.coupon_id) {
-          await userCouponModel.updateOne(
-            { user_id: order.customer_id, coupon_id: order.coupon.coupon_id, status: "used", order_id: order._id },
-            { $set: { status: "assigned", reserved_at: null, used_at: null, order_id: null } },
-            { session },
-          );
-        }
         await archiveIfTerminal(order, session);
         return sellerOrderResponse(order.toObject(), sellerId);
       });
@@ -476,38 +595,90 @@ export function createOrderService({ rewardService = createRewardService() } = {
       });
     },
 
-    async verifyPickup(partnerId, { order_id: orderId, shop_order_id: shopOrderId }, code) {
+    async refreshPickupOtp(sellerId, { order_id: orderId, shop_order_id: shopOrderId }) {
       return runInTransaction(async (session) => {
-        const order = await orderModel.findOne({ _id: orderId, "delivery.partner_id": partnerId }).session(session);
-        const shopOrder = order?.shop_orders.id(shopOrderId);
-        if (!shopOrder || shopOrder.status !== "packed") fail(409, "Pickup is unavailable");
-        if (shopOrder.pickup_otp?.attempts >= 5) fail(409, "Pickup OTP is locked");
-        if (shopOrder.pickup_otp?.code !== code) { shopOrder.pickup_otp.attempts += 1; await order.save({ session }); fail(400, "Invalid pickup OTP"); }
-        shopOrder.pickup_otp.verified_at = new Date(); shopOrder.status = "out_for_delivery"; shopOrder.timeline.push({ status: "out_for_delivery", by: partnerId });
-        order.status = deriveParentStatus(order);
-        if (order.status === "out_for_delivery" && !order.delivery.customer_otp?.code) { order.delivery.customer_otp = { code: otp(), generated_at: new Date(), attempts: 0 }; order.payment_enabled_at = new Date(); }
-        await order.save({ session }); return deliveryOrderResponse(order.toObject());
+        const order = await orderModel.findById(orderId).session(session);
+        const shop = order?.shop_orders.id(shopOrderId);
+        if (!shop || String(shop.seller_id) !== String(sellerId)) fail(404, "Shop order not found");
+        if (shop.status !== "packed") fail(409, "Pickup is unavailable");
+        if (!isOtpCurrent(shop.pickup_otp) || shop.pickup_otp.attempts >= otpAttemptLimit) {
+          shop.pickup_otp = otp();
+          await order.save({ session });
+        }
+        return otpResponse("pickup_otp", shop.pickup_otp);
       });
     },
 
+    async refreshCustomerOtp(customerId, orderId) {
+      return runInTransaction(async (session) => {
+        const order = await orderModel.findOne({ _id: orderId, customer_id: customerId }).session(session);
+        if (!order) fail(404, "Order not found");
+        const challenge = order.delivery?.customer_otp;
+        if (order.status !== "out_for_delivery" || challenge?.verified_at) fail(409, "Customer OTP is unavailable");
+        if (!isOtpCurrent(challenge) || challenge.attempts >= otpAttemptLimit) {
+          order.delivery.customer_otp = otp();
+          await order.save({ session });
+        }
+        return otpResponse("customer_otp", order.delivery.customer_otp);
+      });
+    },
+
+    async verifyPickup(partnerId, { order_id: orderId, shop_order_id: shopOrderId }, code) {
+      const verified = await runInTransaction(async (session) => {
+        const order = await orderModel.findOne({ _id: orderId, "delivery.partner_id": partnerId }).session(session);
+        const shopOrder = order?.shop_orders.id(shopOrderId);
+        if (!shopOrder || shopOrder.status !== "packed") fail(409, "Pickup is unavailable");
+        if (!await matchOtp(order, shopOrder.pickup_otp, code, "Pickup", session)) return null;
+        shopOrder.status = "out_for_delivery";
+        shopOrder.timeline.push({ status: "out_for_delivery", by: partnerId });
+        order.status = deriveParentStatus(order);
+        enableDelivery(order);
+        await order.save({ session });
+        return deliveryOrderResponse(order.toObject());
+      });
+      if (!verified) fail(400, "Invalid pickup OTP");
+      return verified;
+    },
+
     async verifyCustomerOtp(partnerId, orderId, code) {
-      const order = await orderModel.findOne({ _id: orderId, "delivery.partner_id": partnerId, status: "out_for_delivery" });
-      if (!order?.delivery.customer_otp || order.delivery.customer_otp.attempts >= 5) fail(409, "Customer OTP is unavailable");
-      if (order.delivery.customer_otp.code !== code) { order.delivery.customer_otp.attempts += 1; await order.save(); fail(400, "Invalid customer OTP"); }
-      order.delivery.customer_otp.verified_at = new Date(); await order.save(); return deliveryOrderResponse(order.toObject());
+      const verified = await runInTransaction(async (session) => {
+        const order = await orderModel.findOne({ _id: orderId, "delivery.partner_id": partnerId, status: "out_for_delivery" }).session(session);
+        if (!await matchOtp(order, order?.delivery?.customer_otp, code, "Customer", session)) return null;
+        await order.save({ session });
+        return deliveryOrderResponse(order.toObject());
+      });
+      if (!verified) fail(400, "Invalid customer OTP");
+      return verified;
     },
 
     async completeDelivery(partnerId, orderId) {
       const delivered = await runInTransaction(async (session) => {
-        const order = await orderModel.findOne({ _id: orderId, "delivery.partner_id": partnerId, status: "out_for_delivery", payment_status: "paid" }).session(session);
-        if (!order?.delivery.customer_otp?.verified_at) fail(409, "Customer OTP and payment are required");
-        for (const shop of activeShopOrders(order)) { if (shop.status !== "out_for_delivery") fail(409, "All shop orders must be out for delivery"); shop.status = "delivered"; shop.timeline.push({ status: "delivered", by: partnerId }); }
+        const order = await orderModel.findOne({ _id: orderId, "delivery.partner_id": partnerId, status: "out_for_delivery" }).session(session);
+        if (order?.refund_pending) fail(409, "Resolve the pending refund before delivery");
+        if (order) enableDelivery(order);
+        if (!order?.delivery.customer_otp?.verified_at || !["paid", "not_required"].includes(order.payment_status)) {
+          fail(409, "Customer OTP and payment are required");
+        }
+        for (const shop of activeShopOrders(order)) {
+          if (shop.status !== "out_for_delivery") fail(409, "All shop orders must be out for delivery");
+          for (const item of shop.items) await consumeInventory(item, session);
+          shop.status = "delivered";
+          shop.timeline.push({ status: "delivered", by: partnerId });
+        }
         order.status = "delivered"; order.delivery.delivered_at = new Date();
+        if (order.coupon?.coupon_id) {
+          await userCouponModel.updateOne(
+            { user_id: order.customer_id, coupon_id: order.coupon.coupon_id, order_id: order._id, status: "reserved" },
+            { $set: { status: "used", used_at: new Date() } },
+            { session },
+          );
+        }
         const reward = await rewardService.awardForOrder(order, { session });
         if (reward) order.reward_awarded_at = new Date();
         await order.save({ session });
         await deliveryEarningModel.create([{ delivery_partner_id: partnerId, order_id: order._id, amount: order.delivery.earning_amount ?? 0 }], { session });
-        await userModel.updateOne({ _id: partnerId, active_orders: { $gt: 0 } }, { $inc: { active_orders: -1 }, $set: { delivery_partner_status: "available" } }, { session });
+        if (recordSellerDelivery) await recordSellerDelivery(order, session);
+        await freeDeliveryPartner(partnerId, session);
         await archiveIfTerminal(order, session); return deliveryOrderResponse(order.toObject());
       });
       return delivered;

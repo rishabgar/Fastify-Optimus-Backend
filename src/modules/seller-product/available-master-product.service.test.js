@@ -61,3 +61,25 @@ test("available master products rejects inactive or unowned shops", async () => 
     (error) => error.statusCode === 404 && error.details.field === "shop_id",
   );
 });
+
+test("category filter only returns products for an active category of the shop type", async () => {
+  let received;
+  const repository = {
+    async findOwnedShop() { return { shop_type_id: ids.shopType, is_active: true }; },
+    async findAvailableCategory(categoryId, shopTypeId) {
+      assert.equal(shopTypeId, ids.shopType);
+      return categoryId === "allowed" ? { _id: "allowed" } : null;
+    },
+    async listAvailableMasterProducts(input) {
+      received = input;
+      return { items: [], total: 0 };
+    },
+  };
+  const service = createAvailableMasterProductService({ repository });
+  await service.listAvailableMasterProducts(ids.shop, ids.seller, { product_category_id: "allowed" });
+  assert.deepEqual(received.categoryIds, ["allowed"]);
+  received = undefined;
+  const result = await service.listAvailableMasterProducts(ids.shop, ids.seller, { product_category_id: "unavailable" });
+  assert.equal(received, undefined);
+  assert.deepEqual(result.items, []);
+});

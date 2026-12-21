@@ -32,9 +32,9 @@ export function createAvailableMasterProductService({
 
       const page = query.page ?? 1;
       const limit = query.limit ?? 20;
-      const categories = await repository.listAvailableCategoryIdsByShopType(
-        shop.shop_type_id,
-      );
+      const categories = query.product_category_id
+        ? [await repository.findAvailableCategory(query.product_category_id, shop.shop_type_id)].filter(Boolean)
+        : await repository.listAvailableCategoryIdsByShopType(shop.shop_type_id);
       if (categories.length === 0) return pageData([], 0, page, limit);
 
       const result = await repository.listAvailableMasterProducts({

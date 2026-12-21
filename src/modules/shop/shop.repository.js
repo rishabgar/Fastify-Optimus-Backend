@@ -1,4 +1,5 @@
 import shopTypeModel from "../shop-type/shop-type.model.js";
+import { Types } from "mongoose";
 import shopModel from "./shop.model.js";
 
 const SELLER_FIELDS = [
@@ -28,6 +29,18 @@ const SELLER_DETAIL_FIELDS = [
   "operating_hours",
   "seller_location",
 ].join(" ");
+
+const CUSTOMER_DETAIL_PROJECT = {
+  _id: 1,
+  shop_name: 1,
+  shop_address: 1,
+  shop_image: 1,
+  shop_type_id: 1,
+  is_closed: 1,
+  operating_hours: 1,
+  seller_location: 1,
+  shop_type_name: { $arrayElemAt: ["$shop_type.shop_type_name", 0] },
+};
 
 const CUSTOMER_PROJECT = {
   _id: 1,
@@ -126,6 +139,22 @@ export const shopRepository = {
       .findOne({ _id: shopId, is_deleted: false })
       .select(SELLER_DETAIL_FIELDS)
       .lean();
+  },
+
+  async findCustomerDetail(shopId) {
+    const [shop] = await shopModel.aggregate([
+      {
+        $match: {
+          _id: new Types.ObjectId(shopId),
+          is_active: true,
+          is_deleted: false,
+        },
+      },
+      shopTypeLookup(),
+      { $match: { "shop_type.0": { $exists: true } } },
+      { $project: CUSTOMER_DETAIL_PROJECT },
+    ]);
+    return shop ?? null;
   },
 
   async listAllDetails({ skip, limit }) {

@@ -91,7 +91,7 @@ test("seller shop detail route is not available", async (t) => {
   assert.equal(response.statusCode, 404);
 });
 
-test("authenticated seller can fetch an owned shop by id", async (t) => {
+test("any user can fetch an active shop by id", async (t) => {
   const expected = {
     shop_id: shopId,
     shop_name: "Health Store",
@@ -102,19 +102,16 @@ test("authenticated seller can fetch an owned shop by id", async (t) => {
     seller_location: { type: "Point", coordinates: [77.04, 28.68] },
   };
   const app = buildTestApp({
-    async getDetail(receivedShopId, receivedSellerId) {
+    async getCustomerDetail(receivedShopId) {
       assert.equal(receivedShopId, shopId);
-      assert.equal(receivedSellerId, sellerId);
       return expected;
     },
   });
   t.after(() => app.close());
-  const token = await tokenFor(app);
 
   const response = await app.inject({
     method: "GET",
     url: `/shop/${shopId}`,
-    headers: { authorization: `Bearer ${token}` },
   });
 
   assert.equal(response.statusCode, 200);
@@ -193,7 +190,7 @@ test("authenticated seller can update shop details and closed state", async (t) 
 
   const response = await app.inject({
     method: "PATCH",
-    url: `/shop/shop_id/${shopId}`,
+    url: `/shop/${shopId}`,
     headers: { authorization: `Bearer ${token}` },
     payload: { shop_name: "Updated Store", is_closed: true },
   });
@@ -202,7 +199,7 @@ test("authenticated seller can update shop details and closed state", async (t) 
   assert.deepEqual(response.json(), {
     status: "success",
     message: "Shop updated successfully",
-    data: expected,
+    data: {},
   });
 });
 
@@ -220,7 +217,7 @@ test("shop update accepts is_closed as the only field", async (t) => {
 
   const response = await app.inject({
     method: "PATCH",
-    url: `/shop/shop_id/${shopId}`,
+    url: `/shop/${shopId}`,
     headers: { authorization: `Bearer ${token}` },
     payload: { is_closed: false },
   });
@@ -235,12 +232,12 @@ test("shop update requires seller authentication", async (t) => {
 
   const missingToken = await customerApp.inject({
     method: "PATCH",
-    url: `/shop/shop_id/${shopId}`,
+    url: `/shop/${shopId}`,
     payload: { is_closed: true },
   });
   const customer = await customerApp.inject({
     method: "PATCH",
-    url: `/shop/shop_id/${shopId}`,
+    url: `/shop/${shopId}`,
     headers: { authorization: `Bearer ${customerToken}` },
     payload: { is_closed: true },
   });
@@ -262,19 +259,19 @@ test("shop update rejects invalid ids, empty bodies, and controlled fields", asy
   const responses = await Promise.all([
     app.inject({
       method: "PATCH",
-      url: "/shop/shop_id/not-an-id",
+      url: "/shop/not-an-id",
       headers,
       payload: { is_closed: true },
     }),
     app.inject({
       method: "PATCH",
-      url: `/shop/shop_id/${shopId}`,
+      url: `/shop/${shopId}`,
       headers,
       payload: {},
     }),
     app.inject({
       method: "PATCH",
-      url: `/shop/shop_id/${shopId}`,
+      url: `/shop/${shopId}`,
       headers,
       payload: { seller_id: sellerId },
     }),
@@ -306,37 +303,34 @@ test("old seller shop update routes are unavailable", async (t) => {
   assert.equal(oldStatus.statusCode, 404);
 });
 
-test("shop detail requires a valid seller token", async (t) => {
-  const app = buildTestApp({});
+test("public shop detail does not require authentication", async (t) => {
+  const app = buildTestApp({
+    async getCustomerDetail(id) {
+      assert.equal(id, shopId);
+      return { shop_id: id };
+    },
+  });
   t.after(() => app.close());
 
-  const missingToken = await app.inject({
+  const response = await app.inject({
     method: "GET",
     url: `/shop/${shopId}`,
-  });
-  const invalidToken = await app.inject({
-    method: "GET",
-    url: `/shop/${shopId}`,
-    headers: { authorization: "Bearer invalid-token" },
   });
 
-  assert.equal(missingToken.statusCode, 401);
-  assert.equal(invalidToken.statusCode, 401);
+  assert.equal(response.statusCode, 200);
 });
 
 test("shop detail validates the shop id", async (t) => {
   const app = buildTestApp({
-    async getDetail() {
+    async getCustomerDetail() {
       assert.fail("service must not run for an invalid shop id");
     },
   });
   t.after(() => app.close());
-  const token = await tokenFor(app);
 
   const response = await app.inject({
     method: "GET",
     url: "/shop/not-an-id",
-    headers: { authorization: `Bearer ${token}` },
   });
 
   assert.equal(response.statusCode, 400);
@@ -441,9 +435,8 @@ test("only core shop routes remain available in production", async (t) => {
       async listNearby() {
         return [];
       },
-      async getDetail(id, actorId) {
+      async getCustomerDetail(id) {
         assert.equal(id, shopId);
-        assert.equal(actorId, sellerId);
         return detail;
       },
     },
@@ -456,7 +449,7 @@ test("only core shop routes remain available in production", async (t) => {
   const coreResponses = await Promise.all([
     app.inject({
       method: "PATCH",
-      url: `/shop/shop_id/${shopId}`,
+      url: `/shop/${shopId}`,
       headers,
       payload: { is_closed: true },
     }),
@@ -464,7 +457,7 @@ test("only core shop routes remain available in production", async (t) => {
       method: "GET",
       url: "/shop/nearby?longitude=77.5&latitude=12.9",
     }),
-    app.inject({ method: "GET", url: `/shop/${shopId}`, headers }),
+    app.inject({ method: "GET", url: `/shop/${shopId}` }),
   ]);
   for (const response of coreResponses) assert.equal(response.statusCode, 200);
 

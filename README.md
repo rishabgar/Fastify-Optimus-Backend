@@ -95,6 +95,10 @@ In practical terms, it asks for:
 - Production deployment must use a MongoDB replica set because transactions are required.
   In short: it is not asking for a single endpoint. It is asking for an end-to-end order, fulfilment, payment, inventory, returns, accounting, background-worker, auditing, and test system for a multi-shop marketplace.
 
+## Cashfree Easy Split
+
+See [the Easy Split integration notes](docs/cashfree-easy-split.md) for the payment-account APIs, seller obligation tracking, configuration, and rollout status.
+
 ## Direct image uploads
 
 Configure `R2_ENDPOINT` (the Cloudflare account S3 endpoint), `R2_BUCKET`,

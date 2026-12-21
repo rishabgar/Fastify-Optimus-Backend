@@ -146,14 +146,17 @@ export const sellerProductRepository = {
   updateOwnedProduct(
     productId,
     sellerId,
-    { set, unset, arrayFilters },
+    { set, unset, arrayFilters, stockChecks = [] },
   ) {
     const update = {};
     if (Object.keys(set).length > 0) update.$set = set;
     if (Object.keys(unset).length > 0) update.$unset = unset;
     return sellerProductModel
       .findOneAndUpdate(
-        { _id: productId, seller_id: sellerId, is_deleted: false },
+        {
+          _id: productId, seller_id: sellerId, is_deleted: false,
+          ...(stockChecks.length ? { $and: stockChecks } : {}),
+        },
         update,
         {
           returnDocument: "after",

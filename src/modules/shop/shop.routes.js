@@ -53,7 +53,7 @@ export default async function shopRoutes(app, { service, isProduction }) {
     app.get("/shops", (request, reply) => reply.callNotFound());
   }
   app.patch(
-    "/shop_id/:shop_id",
+    "/:shop_id",
     {
       ...sellerOnly,
       schema: { params: shopParamsSchema, body: updateShopSchema },
@@ -66,6 +66,11 @@ export default async function shopRoutes(app, { service, isProduction }) {
     controller.listNearby,
   );
   app.get(
+    "/:shop_id",
+    { schema: { params: shopParamsSchema } },
+    controller.getCustomerDetail,
+  );
+  app.get(
     "/",
     {
       onRequest: requireAuthenticated,
@@ -73,9 +78,4 @@ export default async function shopRoutes(app, { service, isProduction }) {
     },
     controller.getDetails,
   );
-  // app.get(
-  //   "/:shop_id",
-  //   { ...sellerOnly, schema: { params: shopParamsSchema } },
-  //   controller.getDetail,
-  // );
 }

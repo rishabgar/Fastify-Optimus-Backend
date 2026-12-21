@@ -1,6 +1,14 @@
 import { userModel } from "./user.model.js";
 
 export const userRepository = {
+  updateProfileById(userId, updates) {
+    return userModel.findOneAndUpdate(
+      { _id: userId, is_deleted: false },
+      { $set: updates },
+      { returnDocument: "after", runValidators: true },
+    ).select("_id").lean();
+  },
+
   findProfileById(userId) {
     return userModel
       .findOne({ _id: userId, is_deleted: false })

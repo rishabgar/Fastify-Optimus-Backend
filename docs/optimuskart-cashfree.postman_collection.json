@@ -1,0 +1,1109 @@
+{
+  "info": {
+    "name": "Optimuskart Cashfree Easy Split",
+    "description": "Run requests manually in a local test environment with a test MongoDB replica set and Cashfree sandbox credentials. The folders contain mutually exclusive test scenarios. Supply a UUID for each idempotency key. Keep the same key and body to retry the same operation, and use a new key for a different operation. Use Cashfree test bank and KYC values. Tokens and credentials are intentionally blank.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:3000"
+    },
+    {
+      "key": "payment_method",
+      "value": "online"
+    },
+    {
+      "key": "delivery_fee_refund_paise",
+      "value": "500"
+    },
+    {
+      "key": "admin_email",
+      "value": ""
+    },
+    {
+      "key": "admin_password",
+      "value": ""
+    },
+    {
+      "key": "seller_email",
+      "value": ""
+    },
+    {
+      "key": "customer_email",
+      "value": ""
+    },
+    {
+      "key": "admin_id",
+      "value": ""
+    },
+    {
+      "key": "seller_token",
+      "value": ""
+    },
+    {
+      "key": "customer_token",
+      "value": ""
+    },
+    {
+      "key": "delivery_partner_token",
+      "value": ""
+    },
+    {
+      "key": "admin_token",
+      "value": ""
+    },
+    {
+      "key": "firebase_id_token",
+      "value": ""
+    },
+    {
+      "key": "sandbox_account_number",
+      "value": ""
+    },
+    {
+      "key": "sandbox_account_holder",
+      "value": ""
+    },
+    {
+      "key": "sandbox_ifsc",
+      "value": ""
+    },
+    {
+      "key": "sandbox_pan",
+      "value": ""
+    },
+    {
+      "key": "kyc_file_base64",
+      "value": ""
+    },
+    {
+      "key": "seller_product_id",
+      "value": ""
+    },
+    {
+      "key": "variant_id",
+      "value": ""
+    },
+    {
+      "key": "customer_phone",
+      "value": ""
+    },
+    {
+      "key": "order_id",
+      "value": ""
+    },
+    {
+      "key": "shop_order_id",
+      "value": ""
+    },
+    {
+      "key": "item_id",
+      "value": ""
+    },
+    {
+      "key": "refund_id",
+      "value": ""
+    },
+    {
+      "key": "pickup_otp",
+      "value": ""
+    },
+    {
+      "key": "customer_otp",
+      "value": ""
+    },
+    {
+      "key": "payment_session_id",
+      "value": ""
+    },
+    {
+      "key": "order_key",
+      "value": ""
+    },
+    {
+      "key": "bank_update_key",
+      "value": ""
+    },
+    {
+      "key": "document_key",
+      "value": ""
+    },
+    {
+      "key": "refund_key",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Application authentication",
+      "item": [
+        {
+          "name": "Seller development token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const data = pm.response.json().data;",
+                  "  if (data?.token) pm.collectionVariables.set(\"seller_token\", data?.token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/dev/token",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_email\": \"{{seller_email}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Use an existing seller account in development. Vendor mutations also require a fresh Firebase phone ID token for that seller's phone."
+          }
+        },
+        {
+          "name": "Customer development token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const data = pm.response.json().data;",
+                  "  if (data?.token) pm.collectionVariables.set(\"customer_token\", data?.token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/dev/token",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_email\": \"{{customer_email}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Admin login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const data = pm.response.json().data;",
+                  "  if (data?.token) pm.collectionVariables.set(\"admin_token\", data?.token);",
+                  "  if (data?.admin_id) pm.collectionVariables.set(\"admin_id\", data?.admin_id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/auth/admin/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_email\": \"{{admin_email}}\",\n  \"password\": \"{{admin_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Add the returned admin ID to CASHFREE_REFUND_ADMIN_IDS in app configuration and restart the app before using the refund endpoints."
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Seller onboarding and reports",
+      "item": [
+        {
+          "name": "Register vendor",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/seller/payment-account",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{seller_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firebase_id_token\": \"{{firebase_id_token}}\",\n  \"name\": \"Test Vendor\",\n  \"email\": \"{{seller_email}}\",\n  \"bank\": {\n    \"account_number\": \"{{sandbox_account_number}}\",\n    \"account_holder\": \"{{sandbox_account_holder}}\",\n    \"ifsc\": \"{{sandbox_ifsc}}\"\n  },\n  \"kyc_details\": {\n    \"account_type\": \"INDIVIDUAL\",\n    \"pan\": \"{{sandbox_pan}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Use the official Cashfree sandbox fixtures. Repeat to verify that the same vendor ID is returned."
+          }
+        },
+        {
+          "name": "Read masked account and provider status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/seller/payment-account",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{seller_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update bank details",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{bank_update_key}}"
+              }
+            ],
+            "url": "{{base_url}}/seller/payment-account",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{seller_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firebase_id_token\": \"{{firebase_id_token}}\",\n  \"bank\": {\n    \"account_number\": \"{{sandbox_account_number}}\",\n    \"account_holder\": \"{{sandbox_account_holder}}\",\n    \"ifsc\": \"{{sandbox_ifsc}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Upload test PAN document",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{document_key}}"
+              }
+            ],
+            "url": "{{base_url}}/seller/payment-account/documents",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{seller_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firebase_id_token\": \"{{firebase_id_token}}\",\n  \"doc_type\": \"PAN\",\n  \"file_base64\": \"{{kyc_file_base64}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Use raw JSON. The base64 should be a test PDF, JPEG, or PNG without a data URI prefix. The decoded file limit is 2 MB."
+          }
+        },
+        {
+          "name": "List seller obligations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/seller/settlement-obligations?page=1&limit=20",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{seller_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Run after completing delivery. Money fields use integer paise."
+          }
+        },
+        {
+          "name": "List provider settlements",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/seller/settlements?page=1&limit=20",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{seller_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "An empty list is expected until a signed Cashfree settlement webhook is received for this vendor."
+          }
+        },
+        {
+          "name": "Existing seller earnings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/orders/seller/earnings?page=1&limit=20&period=today",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{seller_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "The existing endpoint reports earnings in rupees and uses the Asia/Kolkata calendar day."
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Place and fulfil an order",
+      "item": [
+        {
+          "name": "Add an existing in-stock seller-product variant",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/cart",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"seller_product_id\": \"{{seller_product_id}}\",\n  \"variant_id\": \"{{variant_id}}\",\n  \"quantity\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Place order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const data = pm.response.json().data;",
+                  "  if (data?.order_id) pm.collectionVariables.set(\"order_id\", data?.order_id);",
+                  "  if (data?.shop_orders?.[0]?.shop_order_id) pm.collectionVariables.set(\"shop_order_id\", data?.shop_orders?.[0]?.shop_order_id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{order_key}}"
+              }
+            ],
+            "url": "{{base_url}}/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"payment_method\": \"{{payment_method}}\",\n  \"address\": {\n    \"recipient_name\": \"Test Customer\",\n    \"phone\": \"{{customer_phone}}\",\n    \"address\": \"Sandbox delivery address\",\n    \"coordinates\": [\n      77.5946,\n      12.9716\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Set payment_method to online or cod. Use a fresh cart and order key for a new order. This request saves the first shop order ID."
+          }
+        },
+        {
+          "name": "Cancel an unpaid eligible order",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/orders/{{order_id}}/cancel",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Unpaid cancellation test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Run on a separate order before packing. Do not run on the order you intend to fulfil."
+          }
+        },
+        {
+          "name": "Seller accepts shop order",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{base_url}}/orders/{{order_id}}/shop-orders/{{shop_order_id}}/accept",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{seller_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Seller packs shop order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const data = pm.response.json().data;",
+                  "  if (data?.shop_orders?.find((shop) => shop.shop_order_id === pm.collectionVariables.get('shop_order_id'))?.pickup_otp?.code) pm.collectionVariables.set(\"pickup_otp\", data?.shop_orders?.find((shop) => shop.shop_order_id === pm.collectionVariables.get('shop_order_id'))?.pickup_otp?.code);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{base_url}}/orders/{{order_id}}/shop-orders/{{shop_order_id}}/pack",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{seller_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delivery partner claims order",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{base_url}}/orders/{{order_id}}/delivery/accept",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{delivery_partner_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delivery partner verifies shop pickup",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/orders/{{order_id}}/shop-orders/{{shop_order_id}}/pickup",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{delivery_partner_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"otp\": \"{{pickup_otp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Repeat accept, pack and pickup for each shop with the owning seller's token and that shop's ID and OTP. Claim the parent order once."
+          }
+        },
+        {
+          "name": "Create online payment session",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const data = pm.response.json().data;",
+                  "  if (data?.payment_session_id) pm.collectionVariables.set(\"payment_session_id\", data?.payment_session_id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/payments/orders/{{order_id}}/link",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Online payments only. Complete the payment through the Cashfree sandbox checkout with payment_session_id before proceeding."
+          }
+        },
+        {
+          "name": "Check payment status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/payments/orders/{{order_id}}/status",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Read order and customer OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const data = pm.response.json().data;",
+                  "  if (data?.customer_otp?.code) pm.collectionVariables.set(\"customer_otp\", data?.customer_otp?.code);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/orders/{{order_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delivery partner verifies customer OTP",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/orders/{{order_id}}/delivery/customer-otp",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{delivery_partner_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"otp\": \"{{customer_otp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delivery partner confirms COD collection",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{base_url}}/payments/orders/{{order_id}}/cash-collection",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{delivery_partner_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "COD with positive payable amount only. Customer OTP must already be verified."
+          }
+        },
+        {
+          "name": "Finish delivery",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{base_url}}/orders/{{order_id}}/delivery/complete",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{delivery_partner_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Requires OTP verification and either confirmed payment or a payment status of not_required."
+          }
+        },
+        {
+          "name": "Read archived order",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/orders/history?page=1&limit=20",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Approved refund scenarios",
+      "item": [
+        {
+          "name": "Refund selected merchandise",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const data = pm.response.json().data;",
+                  "  if (data?.refund_id) pm.collectionVariables.set(\"refund_id\", data?.refund_id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{refund_key}}"
+              }
+            ],
+            "url": "{{base_url}}/payments/admin/orders/{{order_id}}/refunds",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scope\": \"items\",\n  \"reason\": \"Customer care approved a damaged item refund\",\n  \"items\": [\n    {\n      \"shop_order_id\": \"{{shop_order_id}}\",\n      \"item_id\": \"{{item_id}}\",\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "item_id is the embedded order item _id from the test order or order history document. The public order response does not return it. The server calculates the amount."
+          }
+        },
+        {
+          "name": "Refund entire failed delivery",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const data = pm.response.json().data;",
+                  "  if (data?.refund_id) pm.collectionVariables.set(\"refund_id\", data?.refund_id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{refund_key}}"
+              }
+            ],
+            "url": "{{base_url}}/payments/admin/orders/{{order_id}}/refunds",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scope\": \"delivery_failed\",\n  \"reason\": \"Customer care confirmed the entire delivery failed\",\n  \"stock_recovered\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Use a separate paid, undelivered order and a new refund key. Set stock_recovered to true only if picked stock physically returned. Change scope to entire_order_cancelled for an approved whole-order cancellation."
+          }
+        },
+        {
+          "name": "Approve exceptional delivery fee refund",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const data = pm.response.json().data;",
+                  "  if (data?.refund_id) pm.collectionVariables.set(\"refund_id\", data?.refund_id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{refund_key}}"
+              }
+            ],
+            "url": "{{base_url}}/payments/admin/orders/{{order_id}}/refunds",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scope\": \"items\",\n  \"reason\": \"Customer care approved a delivery fee refund\",\n  \"delivery_fee_refund_paise\": {{delivery_fee_refund_paise}},\n  \"delivery_fee_exception_reason\": \"The delivery arrived outside the promised window\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Use a successfully delivered online order, a fresh refund key and an amount within the original captured fee. Merchant-only refunds after a submitted seller split require provider reconciliation."
+          }
+        },
+        {
+          "name": "Read refund status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/payments/admin/orders/{{order_id}}/refunds/{{refund_id}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{admin_token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Confirm a customer cannot create a refund",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Customer cannot create refunds', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{refund_key}}"
+              }
+            ],
+            "url": "{{base_url}}/payments/admin/orders/{{order_id}}/refunds",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customer_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"scope\": \"items\",\n  \"reason\": \"Negative authorization check\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Webhook guard",
+      "item": [
+        {
+          "name": "Reject an unsigned provider webhook",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejects an unsigned webhook', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/payments/cashfree/webhook",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"VENDOR_SETTLEMENT_SUCCESS\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "This negative test sends no signature. For successful cases, use provider-generated signed sandbox events on a reachable HTTPS callback."
+          }
+        }
+      ]
+    }
+  ]
+}

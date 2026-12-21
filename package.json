@@ -7,9 +7,9 @@
   "type": "module",
   "main": "app.js",
   "scripts": {
-    "start": "node --env-file=.env server.js",
-    "dev": "nodemon --exec \"node --env-file=.env\" server.js",
-    "test": "node --env-file=.env --test"
+    "start": "node --env-file=.env --env-file-if-exists=.env.local server.js",
+    "dev": "nodemon --exec \"node --env-file=.env --env-file-if-exists=.env.local\" server.js",
+    "test": "node --env-file=.env --env-file-if-exists=.env.local --test"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1177.0",
