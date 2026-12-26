@@ -1,3 +1,6 @@
+> [!IMPORTANT]
+> **Use a Ponytail skill for every coding task.** Choose the `ponytail` skill or a specialized `ponytail-*` skill based on the task, then read and follow that skill's instructions.
+
 # Modular Fastify API
 
 The application uses a feature-first structure. Each feature lives in its own
@@ -94,6 +97,10 @@ In practical terms, it asks for:
 - Treat database values—not client values—as authoritative for stock, pricing, discounts, payable amount, payment state, and seller earnings.
 - Production deployment must use a MongoDB replica set because transactions are required.
   In short: it is not asking for a single endpoint. It is asking for an end-to-end order, fulfilment, payment, inventory, returns, accounting, background-worker, auditing, and test system for a multi-shop marketplace.
+
+## Cashfree Easy Split
+
+See [the Easy Split integration notes](docs/cashfree-easy-split.md) for the payment-account APIs, seller obligation tracking, configuration, and rollout status.
 
 ## Direct image uploads
 

@@ -185,6 +185,7 @@ export const availableMasterProductQuerySchema = {
   type: "object",
   additionalProperties: false,
   properties: {
+    product_category_id: objectIdSchema,
     page: { type: "integer", minimum: 1, maximum: 10000, default: 1 },
     limit: { type: "integer", minimum: 1, maximum: 100, default: 20 },
     search: { type: "string", minLength: 1, maxLength: 200, pattern: "\\S" },

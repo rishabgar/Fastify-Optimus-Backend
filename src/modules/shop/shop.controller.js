@@ -23,14 +23,14 @@ export function createShopController(service) {
     },
 
     async update(request, reply) {
-      const shop = await service.update(
+      await service.update(
         request.params.shop_id,
         request.user.user_id,
         request.body,
       );
       return success(reply, {
         message: "Shop updated successfully",
-        data: shop,
+        data: {},
       });
     },
 
@@ -72,8 +72,15 @@ export function createShopController(service) {
       });
     },
 
+    async getCustomerDetail(request, reply) {
+      const shop = await service.getCustomerDetail(request.params.shop_id);
+      return success(reply, {
+        message: "Shop fetched successfully",
+        data: shop,
+      });
+    },
+
     async getDetails(request, reply) {
-      console.log("request.query");
       const shops = await service.getDetails(request.query, request.user);
       return success(reply, {
         message: "Shop details fetched successfully",

@@ -41,7 +41,32 @@ test("seller shop detail query enforces ownership and soft deletion", async (t) 
     "shop_address",
     "shop_image",
     "shop_name",
+    "shop_type_id",
   ]);
+});
+
+test("public shop detail query only returns active, non-deleted shops with active types", async (t) => {
+  const originalAggregate = shopModel.aggregate;
+  let pipeline;
+  shopModel.aggregate = async (receivedPipeline) => {
+    pipeline = receivedPipeline;
+    return [];
+  };
+  t.after(() => {
+    shopModel.aggregate = originalAggregate;
+  });
+
+  const result = await shopRepository.findCustomerDetail(shopId);
+
+  assert.equal(result, null);
+  assert.equal(pipeline[0].$match._id.toString(), shopId);
+  assert.deepEqual(pipeline[0].$match, {
+    _id: pipeline[0].$match._id,
+    is_active: true,
+    is_deleted: false,
+  });
+  assert.ok(pipeline.some((stage) => stage.$lookup));
+  assert.deepEqual(pipeline[2], { $match: { "shop_type.0": { $exists: true } } });
 });
 
 test("nearby shop query is unpaginated and nearest-first", async (t) => {

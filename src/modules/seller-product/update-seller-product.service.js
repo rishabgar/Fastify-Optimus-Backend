@@ -98,6 +98,7 @@ function addVariantUpdates({
   activeMasterVariantIds,
   set,
   arrayFilters,
+  stockChecks,
 }) {
   if (!inputVariants) return;
   assertUniqueVariantIds(inputVariants);
@@ -136,9 +137,9 @@ function addVariantUpdates({
       inputVariant.available_quantity !== undefined
     ) {
       const productQuantity =
-        inputVariant.product_quantity ?? existingVariant.product_quantity;
+        inputVariant.product_quantity ?? existingVariant.product_quantity ?? 0;
       const availableQuantity =
-        inputVariant.available_quantity ?? existingVariant.available_quantity;
+        inputVariant.available_quantity ?? existingVariant.available_quantity ?? 0;
       const reservedQuantity = existingVariant.reserved_quantity ?? 0;
       if (availableQuantity + reservedQuantity > productQuantity) {
         throw fieldError(
@@ -147,6 +148,14 @@ function addVariantUpdates({
           "variants.available_quantity",
         );
       }
+      stockChecks.push({
+        variants: { $elemMatch: {
+          _id: existingVariant._id,
+          product_quantity: existingVariant.product_quantity ?? null,
+          available_quantity: existingVariant.available_quantity ?? null,
+          reserved_quantity: existingVariant.reserved_quantity ?? null,
+        } },
+      });
     }
 
     const identifier = `variant${index}`;
@@ -203,6 +212,7 @@ export function createUpdateSellerProductService({
       const set = {};
       const unset = {};
       const arrayFilters = [];
+      const stockChecks = [];
       addTopLevelUpdates(input, allowedFields, set, unset);
       const imageField = commonProduct ? "product_images_override" : "product_images";
       if (input[imageField] !== undefined && input[imageField] !== null) {
@@ -248,14 +258,18 @@ export function createUpdateSellerProductService({
         activeMasterVariantIds,
         set,
         arrayFilters,
+        stockChecks,
       });
 
       const updated = await repository.updateOwnedProduct(
         input.product_id,
         sellerId,
-        { set, unset, arrayFilters },
+        { set, unset, arrayFilters, stockChecks },
       );
       if (!updated) {
+        if (stockChecks.length && await repository.findOwnedProduct(input.product_id, sellerId)) {
+          throw fieldError(409, "Inventory changed during update", "variants.available_quantity");
+        }
         throw fieldError(404, "Seller product not found", "product_id");
       }
       return updated;

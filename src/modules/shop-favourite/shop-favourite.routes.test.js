@@ -78,8 +78,12 @@ test("listing favourites validates coordinates and distance", async (t) => {
   const urls = [
     "/shopFavourites?latitude=91&longitude=77",
     "/shopFavourites?latitude=28&longitude=181",
+    "/shopFavourites?latitude=1e309&longitude=77",
+    "/shopFavourites?latitude=28&longitude=-1e309",
     "/shopFavourites?latitude=28&longitude=77&distance=0",
     "/shopFavourites?latitude=28&longitude=77&distance=invalid",
+    "/shopFavourites?latitude=28&longitude=77&distance=Infinity",
+    "/shopFavourites?latitude=28&longitude=77&distance=1e309",
   ];
 
   for (const url of urls) {
@@ -89,7 +93,30 @@ test("listing favourites validates coordinates and distance", async (t) => {
       headers: { authorization: `Bearer ${token}` },
     });
     assert.equal(response.statusCode, 400);
+    const body = response.json();
+    assert.deepEqual(Object.keys(body).sort(), ["data", "message", "status"]);
+    assert.equal(body.status, "fail");
+    assert.equal(body.data, null);
   }
+});
+
+test("listing favourites accepts the largest finite distance", async (t) => {
+  const app = buildTestApp({
+    async list(_id, query) {
+      assert.equal(query.distance, Number.MAX_VALUE);
+      return [];
+    },
+  });
+  t.after(() => app.close());
+  const token = await tokenFor(app);
+
+  const response = await app.inject({
+    method: "GET",
+    url: `/shopFavourites?latitude=28&longitude=77&distance=${encodeURIComponent(Number.MAX_VALUE)}`,
+    headers: { authorization: `Bearer ${token}` },
+  });
+
+  assert.equal(response.statusCode, 200);
 });
 
 test("listing favourites defaults distance to 1000 metres", async (t) => {

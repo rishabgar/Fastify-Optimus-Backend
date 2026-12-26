@@ -1,0 +1,4167 @@
+{
+  "info": {
+    "name": "Optimuskart Statefully Tested Orders and Payments",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "COD order and fulfilment",
+      "item": [
+        {
+          "name": "Preview uses current cart price",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/orders/checkout-preview",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cod_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Subtotal and fee\", () => { pm.expect(d.items_total).to.eql(150); pm.expect(d.payable_amount).to.eql(180); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Place cod order",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/orders",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cod_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "fixture-cod-placement"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"address\":{\"recipient_name\":\"Fixture Customer\",\"phone\":\"9000005555\",\"address\":\"Fixture address\",\"coordinates\":[77,28]},\"payment_method\":\"cod\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(201));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(201 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (201 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Order status processing\", () => { pm.expect(d.status).to.eql('processing'); });",
+                  "pm.test(\"No Mongoose timestamps\", () => { pm.expect(JSON.stringify(d)).not.to.match(/createdAt|updatedAt/); });",
+                  "pm.test(\"Response omits OTPs\", () => { pm.expect(JSON.stringify(d)).not.to.match(/customer_otp|pickup_otp/); });",
+                  "if (d) pm.collectionVariables.set('cod_order', d.order_id);",
+                  "if (d) pm.collectionVariables.set('cod_number', d.order_number);",
+                  "if (d) pm.collectionVariables.set('cod_shop_order', d.shop_orders[0].shop_order_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Identical placement replay",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/orders",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cod_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "fixture-cod-placement"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"address\":{\"recipient_name\":\"Fixture Customer\",\"phone\":\"9000005555\",\"address\":\"Fixture address\",\"coordinates\":[77,28]},\"payment_method\":\"cod\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(201));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(201 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (201 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Same order returned\", () => { pm.expect(d.order_id).to.eql(pm.collectionVariables.get('cod_order')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Same key with a different payment method is rejected",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/orders",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cod_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "fixture-cod-placement"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"address\":{\"recipient_name\":\"Fixture Customer\",\"phone\":\"9000005555\",\"address\":\"Fixture address\",\"coordinates\":[77,28]},\"payment_method\":\"online\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cart cleared after placement",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/orders/checkout-preview",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cod_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(400));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(400 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (400 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Another customer cannot read the order",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/orders/{{cod_order}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{online_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(404));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(404 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (404 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Active order is listed",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/orders/mine?limit=1",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cod_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Active order ID\", () => { pm.expect(d.items.map(o => o.order_id)).to.eql([pm.collectionVariables.get('cod_order')]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Another customer cannot read COD payment",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/payments/orders/{{cod_order}}/status",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{online_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(404));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(404 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (404 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "COD cannot generate online checkout",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/orders/{{cod_order}}/link",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cod_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Set rider earning",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/delivery/earning",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"earning_amount\":25}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cannot claim before packing",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/delivery/accept",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Other seller cannot accept",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/shop-orders/{{cod_shop_order}}/accept",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{other_seller_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(404));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(404 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (404 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cannot pack before accepting",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/shop-orders/{{cod_shop_order}}/pack",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{seller_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Seller accepts",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/shop-orders/{{cod_shop_order}}/accept",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{seller_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Duplicate seller accept",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/shop-orders/{{cod_shop_order}}/accept",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{seller_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Seller packs",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/shop-orders/{{cod_shop_order}}/pack",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{seller_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "if (d) pm.collectionVariables.set('cod_pickup', d.shop_orders[0].pickup_otp.code);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Seller reads current pickup OTP",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/shop-orders/{{cod_shop_order}}/pickup-otp/refresh",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{seller_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Active OTP preserved\", () => { pm.expect(d.pickup_otp.code).to.eql(pm.collectionVariables.get('cod_pickup')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Packed order is available",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/orders/delivery/tasks",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Task is listed\", () => { pm.expect(d.items.map(o => o.order_id)).to.include(pm.collectionVariables.get('cod_order')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Packed order cannot be cancelled",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/cancel",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cod_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rider claims task",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/delivery/accept",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Response omits OTPs\", () => { pm.expect(JSON.stringify(d)).not.to.match(/customer_otp|pickup_otp/); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Another rider cannot claim assigned task",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/delivery/accept",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{other_rider_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Another rider cannot perform pickup",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/shop-orders/{{cod_shop_order}}/pickup",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{other_rider_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"otp\":\"{{cod_pickup}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Incorrect pickup OTP attempt 1",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/shop-orders/{{cod_shop_order}}/pickup",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"otp\":\"{{wrongOtp}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('wrongOtp', pm.collectionVariables.get('cod_pickup') === '000000' ? '111111' : '000000');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(400));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(400 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (400 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Incorrect pickup OTP attempt 2",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/shop-orders/{{cod_shop_order}}/pickup",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"otp\":\"{{wrongOtp}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('wrongOtp', pm.collectionVariables.get('cod_pickup') === '000000' ? '111111' : '000000');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(400));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(400 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (400 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Incorrect pickup OTP attempt 3",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/shop-orders/{{cod_shop_order}}/pickup",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"otp\":\"{{wrongOtp}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('wrongOtp', pm.collectionVariables.get('cod_pickup') === '000000' ? '111111' : '000000');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(400));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(400 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (400 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Incorrect pickup OTP attempt 4",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/shop-orders/{{cod_shop_order}}/pickup",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"otp\":\"{{wrongOtp}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('wrongOtp', pm.collectionVariables.get('cod_pickup') === '000000' ? '111111' : '000000');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(400));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(400 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (400 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Incorrect pickup OTP attempt 5",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/shop-orders/{{cod_shop_order}}/pickup",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"otp\":\"{{wrongOtp}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('wrongOtp', pm.collectionVariables.get('cod_pickup') === '000000' ? '111111' : '000000');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(400));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(400 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (400 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Correct pickup OTP is locked after five failures",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/shop-orders/{{cod_shop_order}}/pickup",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"otp\":\"{{cod_pickup}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Seller refreshes locked pickup OTP",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/shop-orders/{{cod_shop_order}}/pickup-otp/refresh",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{seller_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "if (d) pm.collectionVariables.set('cod_pickup', d.pickup_otp.code);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rider verifies pickup",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/shop-orders/{{cod_shop_order}}/pickup",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"otp\":\"{{cod_pickup}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Order status out_for_delivery\", () => { pm.expect(d.status).to.eql('out_for_delivery'); });",
+                  "pm.test(\"Response omits OTPs\", () => { pm.expect(JSON.stringify(d)).not.to.match(/customer_otp|pickup_otp/); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pickup replay is rejected",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/shop-orders/{{cod_shop_order}}/pickup",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"otp\":\"{{cod_pickup}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer obtains delivery OTP",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/delivery/customer-otp/refresh",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cod_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "if (d) pm.collectionVariables.set('cod_customer_otp', d.customer_otp.code);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delivery requires verification and payment",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/delivery/complete",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cash collection before customer OTP",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/orders/{{cod_order}}/cash-collection",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Incorrect customer OTP",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/delivery/customer-otp",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"otp\":\"{{wrongOtp}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('wrongOtp', pm.collectionVariables.get('cod_customer_otp') === '000000' ? '111111' : '000000');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(400));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(400 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (400 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rider verifies customer delivery OTP",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/delivery/customer-otp",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"otp\":\"{{cod_customer_otp}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Response omits OTPs\", () => { pm.expect(JSON.stringify(d)).not.to.match(/customer_otp|pickup_otp/); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cash collection by another rider",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/orders/{{cod_order}}/cash-collection",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{other_rider_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cash collection records authoritative total",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/orders/{{cod_order}}/cash-collection",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"COD payment amount and status\", () => { pm.expect(d.amount).to.eql(180); pm.expect(d.status).to.eql('paid'); });",
+                  "if (d) pm.collectionVariables.set('cash_id', d._id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cash collection replay returns same payment",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/orders/{{cod_order}}/cash-collection",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Same payment\", () => { pm.expect(d._id).to.eql(pm.collectionVariables.get('cash_id')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rider completes delivery",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/delivery/complete",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Order status delivered\", () => { pm.expect(d.status).to.eql('delivered'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delivery cannot be completed twice",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cod_order}}/delivery/complete",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer can read archived order",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/orders/{{cod_order}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cod_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Order status delivered\", () => { pm.expect(d.status).to.eql('delivered'); });",
+                  "pm.test(\"No Mongoose timestamps\", () => { pm.expect(JSON.stringify(d)).not.to.match(/createdAt|updatedAt/); });",
+                  "pm.test(\"Response omits OTPs\", () => { pm.expect(JSON.stringify(d)).not.to.match(/customer_otp|pickup_otp/); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer history includes order",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/orders/history",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cod_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"History contains order\", () => { pm.expect(d.items.map(o => o.order_id)).to.include(pm.collectionVariables.get('cod_order')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Archived COD payment status",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/payments/orders/{{cod_order}}/status",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cod_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Payment status paid\", () => { pm.expect(d.payment_status).to.eql('paid'); });",
+                  "pm.test(\"Sensitive response is not cacheable\", () => { pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Seller sees delivered earnings",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/orders/seller/earnings?period=today",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{seller_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rider sees delivery earnings",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/orders/delivery/earnings",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"One earning of 25\", () => { pm.expect(d.items.filter(o => o.order_id === pm.collectionVariables.get('cod_order')).map(o => o.amount)).to.eql([25]); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Online capture and refunds",
+      "item": [
+        {
+          "name": "Place online order",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/orders",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{online_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "fixture-online-placement"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"address\":{\"recipient_name\":\"Fixture Customer\",\"phone\":\"9000005555\",\"address\":\"Fixture address\",\"coordinates\":[77,28]},\"payment_method\":\"online\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(201));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(201 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (201 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Order status processing\", () => { pm.expect(d.status).to.eql('processing'); });",
+                  "pm.test(\"No Mongoose timestamps\", () => { pm.expect(JSON.stringify(d)).not.to.match(/createdAt|updatedAt/); });",
+                  "pm.test(\"Response omits OTPs\", () => { pm.expect(JSON.stringify(d)).not.to.match(/customer_otp|pickup_otp/); });",
+                  "if (d) pm.collectionVariables.set('online_order', d.order_id);",
+                  "if (d) pm.collectionVariables.set('online_number', d.order_number);",
+                  "if (d) pm.collectionVariables.set('online_shop_order', d.shop_orders[0].shop_order_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Online checkout before pickup",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/orders/{{online_order}}/link",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{online_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cannot claim before packing",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{online_order}}/delivery/accept",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Other seller cannot accept",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{online_order}}/shop-orders/{{online_shop_order}}/accept",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{other_seller_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(404));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(404 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (404 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cannot pack before accepting",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{online_order}}/shop-orders/{{online_shop_order}}/pack",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{seller_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Seller accepts",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{online_order}}/shop-orders/{{online_shop_order}}/accept",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{seller_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Duplicate seller accept",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{online_order}}/shop-orders/{{online_shop_order}}/accept",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{seller_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Seller packs",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{online_order}}/shop-orders/{{online_shop_order}}/pack",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{seller_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "if (d) pm.collectionVariables.set('online_pickup', d.shop_orders[0].pickup_otp.code);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Seller reads current pickup OTP",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{online_order}}/shop-orders/{{online_shop_order}}/pickup-otp/refresh",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{seller_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Active OTP preserved\", () => { pm.expect(d.pickup_otp.code).to.eql(pm.collectionVariables.get('online_pickup')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Packed order is available",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/orders/delivery/tasks",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Task is listed\", () => { pm.expect(d.items.map(o => o.order_id)).to.include(pm.collectionVariables.get('online_order')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Packed order cannot be cancelled",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{online_order}}/cancel",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{online_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rider claims task",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{online_order}}/delivery/accept",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Response omits OTPs\", () => { pm.expect(JSON.stringify(d)).not.to.match(/customer_otp|pickup_otp/); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Another rider cannot claim assigned task",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{online_order}}/delivery/accept",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{other_rider_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Another rider cannot perform pickup",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{online_order}}/shop-orders/{{online_shop_order}}/pickup",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{other_rider_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"otp\":\"{{online_pickup}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Incorrect pickup OTP attempt 1",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{online_order}}/shop-orders/{{online_shop_order}}/pickup",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"otp\":\"{{wrongOtp}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('wrongOtp', pm.collectionVariables.get('online_pickup') === '000000' ? '111111' : '000000');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(400));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(400 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (400 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rider verifies pickup",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{online_order}}/shop-orders/{{online_shop_order}}/pickup",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"otp\":\"{{online_pickup}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Order status out_for_delivery\", () => { pm.expect(d.status).to.eql('out_for_delivery'); });",
+                  "pm.test(\"Response omits OTPs\", () => { pm.expect(JSON.stringify(d)).not.to.match(/customer_otp|pickup_otp/); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pickup replay is rejected",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{online_order}}/shop-orders/{{online_shop_order}}/pickup",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"otp\":\"{{online_pickup}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer obtains delivery OTP",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{online_order}}/delivery/customer-otp/refresh",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{online_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "if (d) pm.collectionVariables.set('online_customer_otp', d.customer_otp.code);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delivery requires verification and payment",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{online_order}}/delivery/complete",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rider verifies customer delivery OTP",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{online_order}}/delivery/customer-otp",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"otp\":\"{{online_customer_otp}}\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Response omits OTPs\", () => { pm.expect(JSON.stringify(d)).not.to.match(/customer_otp|pickup_otp/); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Online order rejects cash collection",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/orders/{{online_order}}/cash-collection",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Other customer cannot create payment session",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/orders/{{online_order}}/link",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cod_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(404));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(404 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (404 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create Cashfree session",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/orders/{{online_order}}/link",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{online_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Sensitive response is not cacheable\", () => { pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'); });",
+                  "if (d) pm.collectionVariables.set('online_attempt', d.payment_id);",
+                  "if (d) pm.collectionVariables.set('online_session', d.payment_session_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reuse active Cashfree session",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/orders/{{online_order}}/link",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{online_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Same attempt and session\", () => { pm.expect(d.payment_id).to.eql(pm.collectionVariables.get('online_attempt')); pm.expect(d.payment_session_id).to.eql(pm.collectionVariables.get('online_session')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "No payment before verified capture",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/payments/orders/{{online_order}}/status",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{online_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Payment status pending\", () => { pm.expect(d.payment_status).to.eql('pending'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid webhook signature",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/cashfree/webhook",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"type\":\"PAYMENT_SUCCESS_WEBHOOK\",\"data\":{\"order\":{\"order_id\":\"{{online_number}}\",\"order_amount\":180,\"order_currency\":\"INR\"},\"payment\":{\"cf_payment_id\":\"81002\",\"payment_status\":\"SUCCESS\"}}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const signing = require('crypto-js');",
+                  "    const timestamp = String(Date.now());",
+                  "    const raw = pm.variables.replaceIn(pm.request.body.raw);",
+                  "    const signature = signing.HmacSHA256(timestamp + raw, pm.environment.get('webhook_secret')).toString(signing.enc.Base64);",
+                  "    pm.request.headers.upsert({ key: 'x-webhook-timestamp', value: timestamp });",
+                  "    pm.request.headers.upsert({ key: 'x-webhook-signature', value: 'invalid-signature' });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(401));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(401 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (401 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Signed malformed webhook JSON",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/cashfree/webhook",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const signing = require('crypto-js');",
+                  "    const timestamp = String(Date.now());",
+                  "    const raw = pm.variables.replaceIn(pm.request.body.raw);",
+                  "    const signature = signing.HmacSHA256(timestamp + raw, pm.environment.get('webhook_secret')).toString(signing.enc.Base64);",
+                  "    pm.request.headers.upsert({ key: 'x-webhook-timestamp', value: timestamp });",
+                  "    pm.request.headers.upsert({ key: 'x-webhook-signature', value: signature });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(400));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(400 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (400 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Provider records failed attempt",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/cashfree/webhook",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"type\":\"PAYMENT_FAILED_WEBHOOK\",\"data\":{\"order\":{\"order_id\":\"{{online_number}}\",\"order_amount\":180,\"order_currency\":\"INR\"},\"payment\":{\"cf_payment_id\":\"81000\",\"payment_status\":\"FAILED\"}}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const signing = require('crypto-js');",
+                  "    const timestamp = String(Date.now());",
+                  "    const raw = pm.variables.replaceIn(pm.request.body.raw);",
+                  "    const signature = signing.HmacSHA256(timestamp + raw, pm.environment.get('webhook_secret')).toString(signing.enc.Base64);",
+                  "    pm.request.headers.upsert({ key: 'x-webhook-timestamp', value: timestamp });",
+                  "    pm.request.headers.upsert({ key: 'x-webhook-signature', value: signature });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Webhook ignored is false\", () => { pm.expect(d.ignored).to.eql(false); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Duplicate failed attempt is ignored",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/cashfree/webhook",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"type\":\"PAYMENT_FAILED_WEBHOOK\",\"data\":{\"order\":{\"order_id\":\"{{online_number}}\",\"order_amount\":180,\"order_currency\":\"INR\"},\"payment\":{\"cf_payment_id\":\"81000\",\"payment_status\":\"FAILED\"}}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const signing = require('crypto-js');",
+                  "    const timestamp = String(Date.now());",
+                  "    const raw = pm.variables.replaceIn(pm.request.body.raw);",
+                  "    const signature = signing.HmacSHA256(timestamp + raw, pm.environment.get('webhook_secret')).toString(signing.enc.Base64);",
+                  "    pm.request.headers.upsert({ key: 'x-webhook-timestamp', value: timestamp });",
+                  "    pm.request.headers.upsert({ key: 'x-webhook-signature', value: signature });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Webhook ignored is true\", () => { pm.expect(d.ignored).to.eql(true); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Failed attempt leaves the order pending for retry",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/payments/orders/{{online_order}}/status",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{online_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Payment status pending\", () => { pm.expect(d.payment_status).to.eql('pending'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wrong capture amount is held for review",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/cashfree/webhook",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"type\":\"PAYMENT_SUCCESS_WEBHOOK\",\"data\":{\"order\":{\"order_id\":\"{{online_number}}\",\"order_amount\":180,\"order_currency\":\"INR\"},\"payment\":{\"cf_payment_id\":\"81001\",\"payment_status\":\"SUCCESS\"}}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const signing = require('crypto-js');",
+                  "    const timestamp = String(Date.now());",
+                  "    const raw = pm.variables.replaceIn(pm.request.body.raw);",
+                  "    const signature = signing.HmacSHA256(timestamp + raw, pm.environment.get('webhook_secret')).toString(signing.enc.Base64);",
+                  "    pm.request.headers.upsert({ key: 'x-webhook-timestamp', value: timestamp });",
+                  "    pm.request.headers.upsert({ key: 'x-webhook-signature', value: signature });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Webhook ignored is true\", () => { pm.expect(d.ignored).to.eql(true); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Amount mismatch does not pay order",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/payments/orders/{{online_order}}/status",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{online_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Payment status pending\", () => { pm.expect(d.payment_status).to.eql('pending'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unresolved mismatch blocks a new session",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/orders/{{online_order}}/link",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{online_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verified matching capture",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/cashfree/webhook",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"type\":\"PAYMENT_SUCCESS_WEBHOOK\",\"data\":{\"order\":{\"order_id\":\"{{online_number}}\",\"order_amount\":180,\"order_currency\":\"INR\"},\"payment\":{\"cf_payment_id\":\"81002\",\"payment_status\":\"SUCCESS\"}}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const signing = require('crypto-js');",
+                  "    const timestamp = String(Date.now());",
+                  "    const raw = pm.variables.replaceIn(pm.request.body.raw);",
+                  "    const signature = signing.HmacSHA256(timestamp + raw, pm.environment.get('webhook_secret')).toString(signing.enc.Base64);",
+                  "    pm.request.headers.upsert({ key: 'x-webhook-timestamp', value: timestamp });",
+                  "    pm.request.headers.upsert({ key: 'x-webhook-signature', value: signature });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Webhook ignored is false\", () => { pm.expect(d.ignored).to.eql(false); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Duplicate capture event",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/cashfree/webhook",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"type\":\"PAYMENT_SUCCESS_WEBHOOK\",\"data\":{\"order\":{\"order_id\":\"{{online_number}}\",\"order_amount\":180,\"order_currency\":\"INR\"},\"payment\":{\"cf_payment_id\":\"81002\",\"payment_status\":\"SUCCESS\"}}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const signing = require('crypto-js');",
+                  "    const timestamp = String(Date.now());",
+                  "    const raw = pm.variables.replaceIn(pm.request.body.raw);",
+                  "    const signature = signing.HmacSHA256(timestamp + raw, pm.environment.get('webhook_secret')).toString(signing.enc.Base64);",
+                  "    pm.request.headers.upsert({ key: 'x-webhook-timestamp', value: timestamp });",
+                  "    pm.request.headers.upsert({ key: 'x-webhook-signature', value: signature });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Webhook ignored is true\", () => { pm.expect(d.ignored).to.eql(true); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirmed online payment status",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/payments/orders/{{online_order}}/status",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{online_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Payment status paid\", () => { pm.expect(d.payment_status).to.eql('paid'); });",
+                  "pm.test(\"Sensitive response is not cacheable\", () => { pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Paid order cannot open a second session",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/orders/{{online_order}}/link",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{online_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rider completes delivery",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{online_order}}/delivery/complete",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Order status delivered\", () => { pm.expect(d.status).to.eql('delivered'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delivery cannot be completed twice",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{online_order}}/delivery/complete",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{rider_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer can read archived order",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/orders/{{online_order}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{online_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Order status delivered\", () => { pm.expect(d.status).to.eql('delivered'); });",
+                  "pm.test(\"No Mongoose timestamps\", () => { pm.expect(JSON.stringify(d)).not.to.match(/createdAt|updatedAt/); });",
+                  "pm.test(\"Response omits OTPs\", () => { pm.expect(JSON.stringify(d)).not.to.match(/customer_otp|pickup_otp/); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer history includes order",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/orders/history",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{online_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"History contains order\", () => { pm.expect(d.items.map(o => o.order_id)).to.include(pm.collectionVariables.get('online_order')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin outside allowlist cannot refund",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/admin/orders/{{online_order}}/refunds",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{other_admin_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "63031218-1668-42e5-9d0c-8200ab1b590f"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"Fixture approved fee refund\",\"delivery_fee_refund_paise\":500,\"delivery_fee_exception_reason\":\"Fixture late delivery\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(403));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(403 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (403 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "COD payment is not eligible for Cashfree refund",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/admin/orders/{{cod_order}}/refunds",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "63031218-1668-42e5-9d0c-8200ab1b590f"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"Fixture approved fee refund\",\"delivery_fee_refund_paise\":500,\"delivery_fee_exception_reason\":\"Fixture late delivery\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Completed delivery fee refund requires exception reason",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/admin/orders/{{online_order}}/refunds",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "63031218-1668-42e5-9d0c-8200ab1b590f"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"Fixture approved fee refund\",\"delivery_fee_refund_paise\":500}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refund cannot exceed the captured fee",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/admin/orders/{{online_order}}/refunds",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "63031218-1668-42e5-9d0c-8200ab1b590f"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"Fixture approved fee refund\",\"delivery_fee_refund_paise\":3001,\"delivery_fee_exception_reason\":\"Fixture late delivery\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Approve exceptional fee refund",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/admin/orders/{{online_order}}/refunds",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "63031218-1668-42e5-9d0c-8200ab1b590f"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"Fixture approved fee refund\",\"delivery_fee_refund_paise\":500,\"delivery_fee_exception_reason\":\"Fixture late delivery\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Successful fee refund of 500 paise\", () => { pm.expect(d.delivery_fee_refund_paise).to.eql(500); pm.expect(d.status).to.eql('success'); });",
+                  "if (d) pm.collectionVariables.set('refund_id', d.refund_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refund replay returns the same approval",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/admin/orders/{{online_order}}/refunds",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "63031218-1668-42e5-9d0c-8200ab1b590f"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"Fixture approved fee refund\",\"delivery_fee_refund_paise\":500,\"delivery_fee_exception_reason\":\"Fixture late delivery\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Same refund\", () => { pm.expect(d.refund_id).to.eql(pm.collectionVariables.get('refund_id')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Same refund key with a changed amount is rejected",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/payments/admin/orders/{{online_order}}/refunds",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "63031218-1668-42e5-9d0c-8200ab1b590f"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"Fixture approved fee refund\",\"delivery_fee_refund_paise\":1000,\"delivery_fee_exception_reason\":\"Fixture late delivery\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read approved archived-order refund",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/payments/admin/orders/{{online_order}}/refunds/{{refund_id}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Sensitive response is not cacheable\", () => { pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Cancellation, rejection and unavailable inventory",
+      "item": [
+        {
+          "name": "Out-of-stock checkout rejects placement",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/orders",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{unavailable_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "fixture-unavailable-placement"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"address\":{\"recipient_name\":\"Fixture Customer\",\"phone\":\"9000005555\",\"address\":\"Fixture address\",\"coordinates\":[77,28]},\"payment_method\":\"cod\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(409));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(409 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (409 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown saved address rejects placement",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/orders",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cancel_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "fixture-cancel-placement"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"address\":{\"saved_address_id\":\"aaaaaaaaaaaaaaaaaaaaaaaa\"},\"payment_method\":\"cod\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(404));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(404 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (404 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Longitude above 180 is a client validation error",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/orders",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cancel_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "fixture-cancel-placement"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"address\":{\"recipient_name\":\"Fixture Customer\",\"phone\":\"9000005555\",\"address\":\"Fixture address\",\"coordinates\":[181,28]},\"payment_method\":\"cod\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(400));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(400 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (400 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Place cancel order",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/orders",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cancel_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "fixture-cancel-placement"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"address\":{\"recipient_name\":\"Fixture Customer\",\"phone\":\"9000005555\",\"address\":\"Fixture address\",\"coordinates\":[77,28]},\"payment_method\":\"cod\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(201));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(201 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (201 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Order status processing\", () => { pm.expect(d.status).to.eql('processing'); });",
+                  "pm.test(\"No Mongoose timestamps\", () => { pm.expect(JSON.stringify(d)).not.to.match(/createdAt|updatedAt/); });",
+                  "pm.test(\"Response omits OTPs\", () => { pm.expect(JSON.stringify(d)).not.to.match(/customer_otp|pickup_otp/); });",
+                  "if (d) pm.collectionVariables.set('cancel_order', d.order_id);",
+                  "if (d) pm.collectionVariables.set('cancel_number', d.order_number);",
+                  "if (d) pm.collectionVariables.set('cancel_shop_order', d.shop_orders[0].shop_order_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Another customer cannot cancel",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cancel_order}}/cancel",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cod_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(404));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(404 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (404 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer cancels unpicked order",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cancel_order}}/cancel",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cancel_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"Fixture cancellation\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Order status cancelled\", () => { pm.expect(d.status).to.eql('cancelled'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancelled order cannot be cancelled again",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{cancel_order}}/cancel",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cancel_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(404));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(404 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (404 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Place reject order",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/orders",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{reject_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "fixture-reject-placement"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"address\":{\"recipient_name\":\"Fixture Customer\",\"phone\":\"9000005555\",\"address\":\"Fixture address\",\"coordinates\":[77,28]},\"payment_method\":\"cod\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(201));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(201 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (201 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Order status processing\", () => { pm.expect(d.status).to.eql('processing'); });",
+                  "pm.test(\"No Mongoose timestamps\", () => { pm.expect(JSON.stringify(d)).not.to.match(/createdAt|updatedAt/); });",
+                  "pm.test(\"Response omits OTPs\", () => { pm.expect(JSON.stringify(d)).not.to.match(/customer_otp|pickup_otp/); });",
+                  "if (d) pm.collectionVariables.set('reject_order', d.order_id);",
+                  "if (d) pm.collectionVariables.set('reject_number', d.order_number);",
+                  "if (d) pm.collectionVariables.set('reject_shop_order', d.shop_orders[0].shop_order_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Seller rejects all items",
+          "request": {
+            "method": "PATCH",
+            "url": "{{base_url}}/orders/{{reject_order}}/shop-orders/{{reject_shop_order}}/reject",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{seller_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"Fixture rejection\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Order status cancelled\", () => { pm.expect(d.status).to.eql('cancelled'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rejected order is preserved in history",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/orders/{{reject_order}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{reject_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(200));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(200 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (200 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});",
+                  "pm.test(\"Order status cancelled\", () => { pm.expect(d.status).to.eql('cancelled'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Favourites rejects non-finite distance with MongoDB connected",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/shopFavourites?latitude=28&longitude=77&distance=1e309",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cod_token}}"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const response = pm.response.json();",
+                  "const d = response.data;",
+                  "pm.test('HTTP status', () => pm.response.to.have.status(400));",
+                  "pm.test('Response envelope', () => {",
+                  "  pm.expect(Object.keys(response).sort()).to.eql(['data', 'message', 'status']);",
+                  "  pm.expect(response.status).to.eql(400 < 400 ? 'success' : 'fail');",
+                  "  pm.expect(response.message).to.be.a('string').and.not.empty;",
+                  "  if (400 >= 400) pm.expect(d).to.equal(null);",
+                  "  else pm.expect(d).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

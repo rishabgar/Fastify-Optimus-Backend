@@ -11,6 +11,8 @@ export function createOrderController(service) {
     listSeller: async (request, reply) => success(reply, { data: await service.listSeller(request.user.user_id, request.query) }),
     sellerAccept: async (request, reply) => success(reply, { data: await service.sellerTransition(request.user.user_id, request.params, "accepted") }),
     sellerPack: async (request, reply) => success(reply, { data: await service.sellerTransition(request.user.user_id, request.params, "packed") }),
+    refreshPickupOtp: async (request, reply) => success(reply, { data: await service.refreshPickupOtp(request.user.user_id, request.params) }),
+    refreshCustomerOtp: async (request, reply) => success(reply, { data: await service.refreshCustomerOtp(request.user.user_id, request.params.order_id) }),
     sellerReject: async (request, reply) => success(reply, { data: await service.sellerTransition(request.user.user_id, request.params, "rejected", request.body.reason) }),
     availableTasks: async (request, reply) => success(reply, { data: await service.availableTasks(request.query) }),
     myTasks: async (request, reply) => success(reply, { data: await service.myTasks(request.user.user_id, request.query) }),

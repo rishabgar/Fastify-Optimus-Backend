@@ -1,11 +1,25 @@
 const objectId = { type: "string", pattern: "^[0-9a-fA-F]{24}$" };
-const coordinates = { type: "array", minItems: 2, maxItems: 2, items: { type: "number" } };
+const coordinates = {
+  type: "array", minItems: 2, maxItems: 2,
+  items: [
+    { type: "number", minimum: -180, maximum: 180 },
+    { type: "number", minimum: -90, maximum: 90 },
+  ],
+};
 
 export const paginationQuerySchema = {
   type: "object", additionalProperties: false,
   properties: {
     page: { type: "integer", minimum: 1, default: 1 },
     limit: { type: "integer", minimum: 1, maximum: 100, default: 20 },
+  },
+};
+
+export const sellerEarningsQuerySchema = {
+  ...paginationQuerySchema,
+  properties: {
+    ...paginationQuerySchema.properties,
+    period: { type: "string", enum: ["today"] },
   },
 };
 

@@ -113,6 +113,35 @@ test("shop detail hides missing, deleted, and unowned shops", async () => {
   );
 });
 
+test("public shop detail exposes active customer-safe fields only", async () => {
+  const service = createShopService({
+    repository: {
+      async findCustomerDetail(receivedShopId) {
+        assert.equal(receivedShopId, shopId);
+        return {
+          _id: shopId,
+          shop_name: "Health Store",
+          shop_address: "123 Main Street",
+          shop_type_id: shopTypeId,
+          shop_type_name: "Groceries",
+          is_closed: false,
+          operating_hours: { open: "09:00", close: "23:55" },
+          seller_location: { type: "Point", coordinates: [77.04, 28.68] },
+          seller_id: sellerId,
+          gst_number: "29ABCDE1234F1Z5",
+        };
+      },
+    },
+  });
+
+  const result = await service.getCustomerDetail(shopId);
+
+  assert.equal(result.shop_id, shopId);
+  assert.equal(result.shop_type_name, "Groceries");
+  assert.equal(Object.hasOwn(result, "seller_id"), false);
+  assert.equal(Object.hasOwn(result, "gst_number"), false);
+});
+
 test("shop details require sellers to provide a shop id", async () => {
   const service = createShopService({ repository: {} });
 

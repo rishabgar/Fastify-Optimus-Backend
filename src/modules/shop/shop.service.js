@@ -43,6 +43,7 @@ function shopDetailResponse(shop) {
     is_closed: shop.is_closed,
     operating_hours: shop.operating_hours,
     seller_location: shop.seller_location,
+    ...(shop.shop_type_name ? { shop_type_name: shop.shop_type_name } : {}),
   };
 }
 
@@ -129,6 +130,16 @@ export function createShopService({
     }
 
     const shop = await repository.findOwnedDetail(shopId, sellerId);
+    if (!shop) throw notFoundError();
+    return shopDetailResponse(shop);
+  }
+
+  async function getCustomerDetail(shopId) {
+    if (!Types.ObjectId.isValid(shopId)) {
+      throw new HttpError(400, "Invalid shop id");
+    }
+
+    const shop = await repository.findCustomerDetail(shopId);
     if (!shop) throw notFoundError();
     return shopDetailResponse(shop);
   }
@@ -257,6 +268,7 @@ export function createShopService({
     },
 
     getDetail,
+    getCustomerDetail,
 
     async getDetails(query, actor) {
       if (actor.role === "seller") {

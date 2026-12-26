@@ -6,7 +6,7 @@ import {
   shopIdParamsSchema,
   updateFavouriteNoteSchema,
 } from "./shop-favourite.schema.js";
-import { validateAddShopFavouriteBody } from "./shop-favourite.validator.js";
+import { validateAddShopFavouriteBody, validateShopFavouriteListQuery } from "./shop-favourite.validator.js";
 
 export default async function shopFavouriteRoutes(app, { service }) {
   const controller = createShopFavouriteController(service);
@@ -25,7 +25,11 @@ export default async function shopFavouriteRoutes(app, { service }) {
   );
   app.get(
     "/",
-    { ...customerOnly, schema: { querystring: shopFavouriteListSchema } },
+    {
+      ...customerOnly,
+      preValidation: validateShopFavouriteListQuery,
+      schema: { querystring: shopFavouriteListSchema },
+    },
     controller.list,
   );
   app.delete(

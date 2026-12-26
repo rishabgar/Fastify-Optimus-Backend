@@ -17,6 +17,16 @@ function toSavedAddress(address) {
 
 export function createUserService({ repository = userRepository } = {}) {
   return {
+    async updateProfile(userId, input) {
+      const updates = Object.fromEntries(
+        ["first_name", "last_name", "profile_image"]
+          .filter((field) => input[field] !== undefined)
+          .map((field) => [field, input[field].trim()]),
+      );
+      const user = await repository.updateProfileById(userId, updates);
+      if (!user) throw new HttpError(404, "User not found");
+    },
+
     async getProfile(userId) {
       const user = await repository.findProfileById(userId);
       if (!user) throw new HttpError(404, "User not found");

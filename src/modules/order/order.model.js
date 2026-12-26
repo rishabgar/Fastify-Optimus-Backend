@@ -21,7 +21,13 @@ export const ORDER_STATUSES = [
 ];
 
 export const PAYMENT_METHODS = ["online", "cod"];
-export const ORDER_PAYMENT_STATUSES = ["pending", "paid", "failed", "refunded"];
+export const ORDER_PAYMENT_STATUSES = ["pending", "paid", "not_required", "failed", "refunded"];
+
+export function validDeliveryCoordinates(coordinates) {
+  return Array.isArray(coordinates) && coordinates.length === 2 && coordinates.every(Number.isFinite)
+    && coordinates[0] >= -180 && coordinates[0] <= 180
+    && coordinates[1] >= -90 && coordinates[1] <= 90;
+}
 
 const pointSchema = new Schema(
   {
@@ -35,17 +41,7 @@ const pointSchema = new Schema(
       type: [Number],
       required: true,
       validate: {
-        validator(coordinates) {
-          return (
-            Array.isArray(coordinates) &&
-            coordinates.length === 2 &&
-            coordinates.every(Number.isFinite) &&
-            coordinates[0] >= -180 &&
-            coordinates[0] <= 180 &&
-            coordinates[1] >= -90 &&
-            coordinates[1] <= 90
-          );
-        },
+        validator: validDeliveryCoordinates,
         message:
           "Coordinates must be [longitude, latitude] within valid ranges",
       },
@@ -158,6 +154,7 @@ export const orderModel = schemaFactory(
   {
     order_number: { type: String, required: true, trim: true },
     idempotency_key: { type: String, trim: true },
+    idempotency_fingerprint: String,
     customer_id: {
       type: Types.ObjectId,
       ref: "user",
@@ -207,15 +204,19 @@ export const orderModel = schemaFactory(
       delivery_fee: { type: Number, default: 0, min: 0 },
       coupon_discount: { type: Number, default: 0, min: 0 },
       platform_coupon_cost: { type: Number, default: 0, min: 0 },
+      price_protection_discount: { type: Number, min: 0 },
+      payable_at_placement: { type: Number, min: 0 },
       payable_amount: { type: Number, required: true, min: 0 },
     },
     coupon: {
-      coupon_id: { type: Types.ObjectId, ref: "coupon", default: null },
+      coupon_id: { type: Types.ObjectId, ref: "coupon" },
       code: { type: String, trim: true },
-      type: { type: String, enum: ["percentage", "fixed", null], default: null },
+      type: { type: String, enum: ["percentage", "fixed", null] },
       value: Number,
       discount_at_placement: { type: Number, min: 0 },
-      first_order_flag_set: { type: Boolean, default: false },
+      min_order_value: { type: Number, min: 0 },
+      max_discount: { type: Number, min: 0 },
+      first_order_flag_set: Boolean,
     },
     payment_method: { type: String, enum: PAYMENT_METHODS, required: true },
     payment_status: {
@@ -227,6 +228,7 @@ export const orderModel = schemaFactory(
     payment_enabled_at: Date,
     paid_at: Date,
     payment_id: { type: Types.ObjectId, ref: "payment" },
+    refund_pending: Boolean,
     delivery: {
       partner_id: { type: Types.ObjectId, ref: "user", default: null },
       partner_snapshot: {
@@ -285,16 +287,20 @@ export const orderModel = schemaFactory(
       { customer_id: 1, "coupon.coupon_id": 1, status: 1 },
       { name: "order_customer_coupon_idx" },
     );
-    schema.pre("validate", function validateDeliveredOrder(next) {
-      if (this.status === "delivered" && this.payment_status !== "paid") {
-        next(new Error("Order can be delivered only after successful payment"));
-        return;
+    schema.index(
+      { payment_status: 1, status: 1, createdAt: 1 },
+      { name: "order_pickup_expiry_idx" },
+    );
+    schema.pre("validate", function validateDeliveredOrder() {
+      if (this.status === "delivered" && !["paid", "not_required"].includes(this.payment_status)) {
+        this.invalidate("payment_status", "Order can be delivered only after successful payment");
+      }
+      if (this.payment_status === "not_required" && this.pricing.payable_amount !== 0) {
+        this.invalidate("payment_status", "Payment is required for a positive balance");
       }
       if (this.status === "delivered" && !this.delivery?.customer_otp?.verified_at) {
-        next(new Error("Order can be delivered only after customer OTP verification"));
-        return;
+        this.invalidate("delivery.customer_otp", "Order can be delivered only after customer OTP verification");
       }
-      next();
     });
   },
 );

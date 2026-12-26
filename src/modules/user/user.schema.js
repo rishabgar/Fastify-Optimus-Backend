@@ -5,6 +5,18 @@ const coordinatesSchema = {
   items: { type: "number" },
 };
 
+export const updateUserProfileSchema = {
+  type: "object",
+  minProperties: 1,
+  additionalProperties: false,
+  propertyNames: { enum: ["first_name", "last_name", "profile_image"] },
+  properties: {
+    first_name: { type: "string", minLength: 1, maxLength: 200, pattern: "\\S" },
+    last_name: { type: "string", minLength: 1, maxLength: 200, pattern: "\\S" },
+    profile_image: { type: "string", minLength: 1, maxLength: 2048, pattern: "\\S" },
+  },
+};
+
 const savedAddressSchema = {
   type: "object",
   additionalProperties: false,
