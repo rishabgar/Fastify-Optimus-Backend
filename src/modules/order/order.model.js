@@ -206,14 +206,20 @@ export const orderModel = schemaFactory(
       platform_coupon_cost: { type: Number, default: 0, min: 0 },
       price_protection_discount: { type: Number, min: 0 },
       payable_at_placement: { type: Number, min: 0 },
+      price_protection_discount: { type: Number, min: 0 },
+      payable_at_placement: { type: Number, min: 0 },
       payable_amount: { type: Number, required: true, min: 0 },
     },
     coupon: {
       coupon_id: { type: Types.ObjectId, ref: "coupon" },
       code: { type: String, trim: true },
       type: { type: String, enum: ["percentage", "fixed", null] },
+      type: { type: String, enum: ["percentage", "fixed", null] },
       value: Number,
       discount_at_placement: { type: Number, min: 0 },
+      min_order_value: { type: Number, min: 0 },
+      max_discount: { type: Number, min: 0 },
+      first_order_flag_set: Boolean,
       min_order_value: { type: Number, min: 0 },
       max_discount: { type: Number, min: 0 },
       first_order_flag_set: Boolean,
@@ -297,8 +303,19 @@ export const orderModel = schemaFactory(
       }
       if (this.payment_status === "not_required" && this.pricing.payable_amount !== 0) {
         this.invalidate("payment_status", "Payment is required for a positive balance");
+    schema.index(
+      { payment_status: 1, status: 1, createdAt: 1 },
+      { name: "order_pickup_expiry_idx" },
+    );
+    schema.pre("validate", function validateDeliveredOrder() {
+      if (this.status === "delivered" && !["paid", "not_required"].includes(this.payment_status)) {
+        this.invalidate("payment_status", "Order can be delivered only after successful payment");
+      }
+      if (this.payment_status === "not_required" && this.pricing.payable_amount !== 0) {
+        this.invalidate("payment_status", "Payment is required for a positive balance");
       }
       if (this.status === "delivered" && !this.delivery?.customer_otp?.verified_at) {
+        this.invalidate("delivery.customer_otp", "Order can be delivered only after customer OTP verification");
         this.invalidate("delivery.customer_otp", "Order can be delivered only after customer OTP verification");
       }
     });
