@@ -1,9 +1,6 @@
 import { HttpError } from "../../shared/http/http-error.js";
 import { shopTypeRepository } from "./shop-type.repository.js";
-
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
+import { escapeRegExp } from "../../shared/utils/utility.js";
 
 function duplicateNameError() {
   return new HttpError(409, "Shop type name already exists", {

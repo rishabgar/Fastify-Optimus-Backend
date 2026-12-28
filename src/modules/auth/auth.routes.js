@@ -59,9 +59,12 @@ async function normalizeSellerRegistration(request) {
     throw new HttpError(400, "seller_id must not be provided");
   }
 
+  if (Object.hasOwn(body ?? {}, "user_phone_no")) {
+    throw new HttpError(400, "user_phone_no must not be provided");
+  }
+
   for (const field of [
     "user_email",
-    "user_phone_no",
     "first_name",
     "last_name",
     "profile_image",

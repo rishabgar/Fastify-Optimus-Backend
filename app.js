@@ -92,7 +92,6 @@ export function buildApp(options = {}) {
     prefix: "/categories",
     jwtSecret: options.jwtSecret ?? process.env.JWT_SECRET,
     productCategoryService: options.productCategoryService,
-    isDevelopment,
   });
   app.register(couponModule, {
     jwtSecret: options.jwtSecret ?? process.env.JWT_SECRET,
@@ -104,7 +103,6 @@ export function buildApp(options = {}) {
     prefix: "/shop",
     jwtSecret: options.jwtSecret ?? process.env.JWT_SECRET,
     shopService: options.shopService,
-    isProduction,
   });
   app.register(shopFavouriteModule, {
     prefix: "/shopFavourites",

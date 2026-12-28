@@ -6,26 +6,6 @@ const sellerId = "64b000000000000000000001";
 const shopId = "64b000000000000000000002";
 const shopTypeId = "64b000000000000000000003";
 
-test("shop creation validates type and derives seller id", async () => {
-  let created;
-  const service = createShopService({
-    repository: {
-      async findActiveShopType(id) {
-        assert.equal(id, shopTypeId);
-        return { _id: id };
-      },
-      async create(input) {
-        created = input;
-        return input;
-      },
-    },
-  });
-
-  await service.create({ shop_name: "Store", shop_type_id: shopTypeId }, sellerId);
-
-  assert.equal(created.seller_id, sellerId);
-});
-
 test("seller updates are ownership scoped and field whitelisted", async () => {
   let updates;
   const service = createShopService({

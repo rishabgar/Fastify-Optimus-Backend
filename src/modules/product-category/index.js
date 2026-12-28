@@ -13,8 +13,5 @@ export default async function productCategoryModule(app, options) {
 
   const service =
     options.productCategoryService ?? createProductCategoryService();
-  await app.register(productCategoryRoutes, {
-    service,
-    isDevelopment: options.isDevelopment,
-  });
+  await app.register(productCategoryRoutes, { service });
 }

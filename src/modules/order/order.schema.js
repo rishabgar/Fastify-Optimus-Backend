@@ -1,3 +1,5 @@
+import { sellerOrderStatusFilters } from "./order.logic.js";
+
 const objectId = { type: "string", pattern: "^[0-9a-fA-F]{24}$" };
 const coordinates = {
   type: "array", minItems: 2, maxItems: 2,
@@ -15,11 +17,11 @@ export const paginationQuerySchema = {
   },
 };
 
-export const sellerEarningsQuerySchema = {
+export const sellerOrdersQuerySchema = {
   ...paginationQuerySchema,
   properties: {
     ...paginationQuerySchema.properties,
-    period: { type: "string", enum: ["today"] },
+    status: { type: "string", enum: Object.keys(sellerOrderStatusFilters) },
   },
 };
 

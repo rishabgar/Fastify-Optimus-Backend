@@ -7,21 +7,18 @@ const adminId = "64b000000000000000000002";
 const shopId = "64b000000000000000000003";
 const shopTypeId = "64b000000000000000000004";
 
-async function adminToken(app, role = "admin") {
+async function adminToken(app) {
   const response = await app.inject({
     method: "POST",
     url: "/auth/admin/login",
     payload: { user_email: "admin@example.com", password: "secret123" },
   });
-  const body = response.json();
-  if (role === "admin") return body.data.token;
-  return body.data.token;
+  return response.json().data.token;
 }
 
 function buildTestApp(productCategoryService, role = "admin") {
   return buildApp({
     connectDatabase: false,
-    isDevelopment: true,
     jwtSecret,
     productCategoryService,
     authService: {
@@ -37,17 +34,17 @@ test("admin category routes require authentication", async (t) => {
   t.after(() => app.close());
 
   const response = await app.inject({
-    method: "GET",
-    url: "/categories/admin/product-categories",
+    method: "POST",
+    url: "/categories/create",
   });
 
   assert.equal(response.statusCode, 401);
 });
 
-test("non-core category routes are unavailable outside development", async (t) => {
+test("retired category routes are unavailable in development", async (t) => {
   const app = buildApp({
     connectDatabase: false,
-    isDevelopment: false,
+    environment: "development",
     jwtSecret,
     productCategoryService: {},
   });
@@ -169,25 +166,6 @@ test("update category uses the product_category_id parameter", async (t) => {
 
   assert.equal(response.statusCode, 200);
   assert.equal(receivedCategoryId, shopTypeId);
-});
-
-test("public category list does not require authentication", async (t) => {
-  const service = {
-    async listPublic(query) {
-      assert.equal(query.search, "med");
-      return [{ _id: "category-id", product_category_name: "Medicine" }];
-    },
-  };
-  const app = buildTestApp(service);
-  t.after(() => app.close());
-
-  const response = await app.inject({
-    method: "GET",
-    url: "/categories/product-categories?search=med",
-  });
-
-  assert.equal(response.statusCode, 200);
-  assert.equal(response.json().data[0].product_category_name, "Medicine");
 });
 
 test("category scope route is public and passes a validated shop ID", async (t) => {

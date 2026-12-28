@@ -159,35 +159,10 @@ export const productCategoryRepository = {
       .lean();
   },
 
-  findById(categoryId, { includeDeleted = false } = {}) {
-    const filter = { _id: categoryId };
-    if (!includeDeleted) filter.is_deleted = false;
-
-    return productCategoryModel.findOne(filter).select(ADMIN_FIELDS).lean();
-  },
-
-  async listAdmin({ filter, sort, skip, limit }) {
-    const [items, total] = await Promise.all([
-      productCategoryModel
-        .find(filter)
-        .select(ADMIN_FIELDS)
-        .sort(sort)
-        .skip(skip)
-        .limit(limit)
-        .collation(NAME_COLLATION)
-        .lean(),
-      productCategoryModel.countDocuments(filter),
-    ]);
-
-    return { items, total };
-  },
-
-  listPublic(filter) {
+  findById(categoryId) {
     return productCategoryModel
-      .find(filter)
-      .select(PUBLIC_FIELDS)
-      .sort({ sort_order: 1, product_category_name: 1 })
-      .collation(NAME_COLLATION)
+      .findOne({ _id: categoryId, is_deleted: false })
+      .select(ADMIN_FIELDS)
       .lean();
   },
 
@@ -288,17 +263,6 @@ export const productCategoryRepository = {
             updated_by: adminId,
           },
         },
-        { returnDocument: "after", runValidators: true },
-      )
-      .select(ADMIN_FIELDS)
-      .lean();
-  },
-
-  restore(categoryId, adminId) {
-    return productCategoryModel
-      .findOneAndUpdate(
-        { _id: categoryId, is_deleted: true },
-        { $set: { is_deleted: false, updated_by: adminId } },
         { returnDocument: "after", runValidators: true },
       )
       .select(ADMIN_FIELDS)

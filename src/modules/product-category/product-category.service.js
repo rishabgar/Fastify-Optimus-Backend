@@ -1,16 +1,6 @@
 import { HttpError } from "../../shared/http/http-error.js";
 import { productCategoryRepository } from "./product-category.repository.js";
 
-const SORT_FIELDS = {
-  sort_order: "sort_order",
-  name: "product_category_name",
-  created_at: "createdAt",
-};
-
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 function categoryNotFoundError() {
   return new HttpError(404, "Product category not found", {
     field: "category_id",
@@ -42,18 +32,6 @@ async function validateShopTypes(repository, shopTypeIds) {
 function throwDuplicateKey(error) {
   if (error?.code === 11000) throw duplicateNameError();
   throw error;
-}
-
-function pageData(items, total, page, limit) {
-  return {
-    items,
-    pagination: {
-      page,
-      limit,
-      total,
-      total_pages: Math.ceil(total / limit),
-    },
-  };
 }
 
 async function listByShop(repository, shopId) {
@@ -108,46 +86,6 @@ export function createProductCategoryService({
       }
     },
 
-    async listAdmin(query) {
-      const page = query.page ?? 1;
-      const limit = query.limit ?? 20;
-      const filter = {};
-
-      if (query.include_deleted !== true) filter.is_deleted = false;
-      if (query.is_deleted !== undefined) filter.is_deleted = query.is_deleted;
-      if (query.is_active !== undefined) filter.is_active = query.is_active;
-      if (query.search) {
-        filter.product_category_name = {
-          $regex: escapeRegExp(query.search.trim()),
-          $options: "i",
-        };
-      }
-
-      const direction = query.sort_direction === "desc" ? -1 : 1;
-      const sortField = SORT_FIELDS[query.sort_by ?? "sort_order"];
-      const sort = { [sortField]: direction };
-      if (sortField !== "product_category_name") {
-        sort.product_category_name = 1;
-      }
-
-      const result = await repository.listAdmin({
-        filter,
-        sort,
-        skip: (page - 1) * limit,
-        limit,
-      });
-
-      return pageData(result.items, result.total, page, limit);
-    },
-
-    async getById(categoryId) {
-      const category = await repository.findById(categoryId, {
-        includeDeleted: true,
-      });
-      if (!category) throw categoryNotFoundError();
-      return category;
-    },
-
     async update(categoryId, input, adminId) {
       const updates = { ...input, updated_by: adminId };
       if (input.product_category_name !== undefined) {
@@ -186,23 +124,6 @@ export function createProductCategoryService({
       }
 
       return repository.softDelete(categoryId, adminId);
-    },
-
-    async restore(categoryId, adminId) {
-      const category = await repository.restore(categoryId, adminId);
-      if (!category) throw categoryNotFoundError();
-      return category;
-    },
-
-    listPublic({ search } = {}) {
-      const filter = { is_active: true, is_deleted: false };
-      if (search) {
-        filter.product_category_name = {
-          $regex: escapeRegExp(search.trim()),
-          $options: "i",
-        };
-      }
-      return repository.listPublic(filter);
     },
 
     async listByShop(shopId) {

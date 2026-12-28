@@ -63,7 +63,7 @@ export function createAuthService({
   comparePassword = (password, hash) => bcrypt.compare(password, hash),
   verifyIdToken,
 } = {}) {
-  async function getVerifiedDeliveryPartnerPhone(idToken) {
+  async function getVerifiedPhone(idToken) {
     if (typeof verifyIdToken !== "function") {
       throw new Error("A Firebase ID token verifier is required");
     }
@@ -98,7 +98,6 @@ export function createAuthService({
   return {
     async registerAdmin(input) {
       const existingUser = await repository.findByEmail(input.user_email);
-      console.info("Existing user found:", existingUser);
 
       if (existingUser) {
         throw conflictError();
@@ -112,15 +111,9 @@ export function createAuthService({
           password,
           user_type: "admin",
         });
-        console.log("user00", user);
 
         return toAdminResponse(user);
       } catch (error) {
-        console.error({
-          code: error.code,
-          keyPattern: error.keyPattern,
-          keyValue: error.keyValue,
-        });
         if (error?.code === 11000) {
           throw conflictError();
         }
@@ -143,9 +136,9 @@ export function createAuthService({
     },
 
     async registerSeller(input) {
+      const userPhoneNo = await getVerifiedPhone(input.idToken);
       const {
         user_email,
-        user_phone_no,
         first_name,
         last_name,
         profile_image,
@@ -158,18 +151,18 @@ export function createAuthService({
         coordinates,
       } = input;
       const seller = {
-        user_email,
-        user_phone_no,
+        ...(user_email !== undefined && { user_email }),
+        user_phone_no: userPhoneNo,
         first_name,
-        last_name,
-        profile_image,
+        ...(last_name !== undefined && { last_name }),
+        ...(profile_image !== undefined && { profile_image }),
       };
       const shop = {
         shop_name,
         shop_address,
-        shop_image,
+        ...(shop_image !== undefined && { shop_image }),
         operating_hours,
-        gst_number,
+        ...(gst_number !== undefined && { gst_number }),
         shop_type_id,
         seller_location: { type: "Point", coordinates },
       };
@@ -185,10 +178,7 @@ export function createAuthService({
             throw conflictError();
           }
 
-          if (
-            seller.user_phone_no &&
-            (await repository.findByPhone(seller.user_phone_no, session))
-          ) {
+          if (await repository.findByPhone(userPhoneNo, session)) {
             throw duplicatePhoneError();
           }
 
@@ -323,11 +313,11 @@ export function createAuthService({
     },
 
     async verifyDeliveryPartnerPhone(idToken) {
-      return getVerifiedDeliveryPartnerPhone(idToken);
+      return getVerifiedPhone(idToken);
     },
 
     async registerDeliveryPartner(input) {
-      const userPhoneNo = await getVerifiedDeliveryPartnerPhone(input.idToken);
+      const userPhoneNo = await getVerifiedPhone(input.idToken);
       const existingPhone = await repository.findByPhone(userPhoneNo);
 
       if (existingPhone) {

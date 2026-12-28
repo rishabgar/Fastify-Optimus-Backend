@@ -1,6 +1,14 @@
-import { requireAdmin, requireCustomer, requireDeliveryPartner, requireSeller } from "../../shared/http/auth-guards.js";
+import { requireAdmin, requireAuthenticated, requireCustomer, requireDeliveryPartner, requireSeller } from "../../shared/http/auth-guards.js";
+import { HttpError } from "../../shared/http/http-error.js";
 import { createOrderController } from "./order.controller.js";
-import { cancelSchema, deliveryEarningSchema, idParamsSchema, idempotencyHeadersSchema, otpSchema, paginationQuerySchema, placeOrderSchema, rejectSchema, sellerEarningsQuerySchema, shopOrderParamsSchema } from "./order.schema.js";
+import { cancelSchema, deliveryEarningSchema, idParamsSchema, idempotencyHeadersSchema, otpSchema, paginationQuerySchema, placeOrderSchema, rejectSchema, sellerOrdersQuerySchema, shopOrderParamsSchema } from "./order.schema.js";
+
+async function requireOrderViewer(request) {
+  await requireAuthenticated(request);
+  if (!["customer", "seller"].includes(request.user.role)) {
+    throw new HttpError(403, "Customer or seller access is required");
+  }
+}
 
 export default async function orderRoutes(app, { service }) {
   const controller = createOrderController(service);
@@ -8,10 +16,10 @@ export default async function orderRoutes(app, { service }) {
   app.get("/checkout-preview", { onRequest: requireCustomer }, controller.preview);
   app.get("/mine", { onRequest: requireCustomer, schema: { querystring: paginationQuerySchema } }, controller.listMine);
   app.get("/history", { onRequest: requireCustomer, schema: { querystring: paginationQuerySchema } }, controller.listHistory);
-  app.get("/:order_id", { onRequest: requireCustomer, schema: { params: idParamsSchema } }, controller.detail);
+  app.get("/:order_id", { onRequest: requireOrderViewer, schema: { params: idParamsSchema } }, controller.detail);
   app.patch("/:order_id/cancel", { onRequest: requireCustomer, schema: { params: idParamsSchema, body: cancelSchema } }, controller.cancel);
-  app.get("/seller", { onRequest: requireSeller, schema: { querystring: paginationQuerySchema } }, controller.listSeller);
-  app.get("/seller/earnings", { onRequest: requireSeller, schema: { querystring: sellerEarningsQuerySchema } }, controller.sellerEarnings);
+  app.get("/seller", { onRequest: requireSeller, schema: { querystring: sellerOrdersQuerySchema } }, controller.listSeller);
+  app.get("/seller/summary", { onRequest: requireSeller }, controller.sellerSummary);
   app.patch("/:order_id/shop-orders/:shop_order_id/accept", { onRequest: requireSeller, schema: { params: shopOrderParamsSchema } }, controller.sellerAccept);
   app.patch("/:order_id/shop-orders/:shop_order_id/pack", { onRequest: requireSeller, schema: { params: shopOrderParamsSchema } }, controller.sellerPack);
   app.patch("/:order_id/shop-orders/:shop_order_id/pickup-otp/refresh", { onRequest: requireSeller, schema: { params: shopOrderParamsSchema } }, controller.refreshPickupOtp);

@@ -3,6 +3,12 @@ import { CASHFREE_MIN_AMOUNT } from "../payment/payment.constants.js";
 
 const otpLifetimeMs = 30 * 60 * 1000;
 export const otpAttemptLimit = 5;
+export const activeShopOrderStatuses = ["processing", "accepted", "packed", "out_for_delivery"];
+export const sellerOrderStatusFilters = {
+  active: activeShopOrderStatuses,
+  delivered: ["delivered"],
+  rejected_cancelled: ["rejected", "cancelled"],
+};
 
 export function activeShopOrders(order) {
   return order.shop_orders.filter((shop) => !["rejected", "cancelled"].includes(shop.status));
@@ -93,9 +99,19 @@ export function orderNumber() {
   return `OK${Date.now()}${Math.floor(Math.random() * 10000)}`;
 }
 
-export function kolkataDayRange(now = Date.now()) {
+export function kolkataIncomePeriodStarts(now) {
   const dayMs = 24 * 60 * 60 * 1000;
   const offsetMs = (5 * 60 + 30) * 60 * 1000;
-  const start = Math.floor((now + offsetMs) / dayMs) * dayMs - offsetMs;
-  return { $gte: new Date(start), $lt: new Date(start + dayMs) };
+  const localDate = new Date(now.getTime() + offsetMs);
+  const year = localDate.getUTCFullYear();
+  const month = localDate.getUTCMonth();
+  const today = localDate.setUTCHours(0, 0, 0, 0);
+  const daysSinceMonday = (localDate.getUTCDay() + 6) % 7;
+
+  return {
+    today: new Date(today - offsetMs),
+    month: new Date(Date.UTC(year, month, 1) - offsetMs),
+    week: new Date(today - daysSinceMonday * dayMs - offsetMs),
+    year: new Date(Date.UTC(year, 0, 1) - offsetMs),
+  };
 }

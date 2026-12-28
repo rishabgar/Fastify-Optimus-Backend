@@ -25,9 +25,11 @@ import shopModel from "../shop/shop.model.js";
 import { userModel } from "../user/user.model.js";
 import orderModule from "./index.js";
 import orderHistoryModel from "./order-history.model.js";
+import { kolkataIncomePeriodStarts } from "./order.logic.js";
 import orderModel from "./order.model.js";
 import orderRoutes from "./order.routes.js";
 import { createOrderService } from "./order.service.js";
+import { getSellerSummaryTotals } from "./seller-order.repository.js";
 
 const uri = process.env.ORDER_TEST_MONGODB_URI;
 const coordinates = [77, 28];
@@ -142,6 +144,100 @@ test(
       Object.values(mongoose.models).map((model) => model.init()),
     );
     const service = createOrderService();
+
+    await t.test("seller summary counts only the seller's shops and calculates eligible income", async () => {
+      const seller = new Types.ObjectId();
+      const otherSeller = new Types.ObjectId();
+      const now = new Date("2027-01-01T06:00:00.000Z");
+      const archive = (order_number, deliveredAt, payment_status, shop_orders, createdAt = deliveredAt) => ({
+        order_number, status: "delivered", payment_status, createdAt: new Date(createdAt),
+        delivery: { delivered_at: new Date(deliveredAt) }, shop_orders,
+      });
+      const shop = (seller_id, seller_earning, status = "delivered") => ({
+        _id: new Types.ObjectId(), seller_id, seller_earning, status, items: [], timeline: [],
+      });
+      const keptShop = shop(seller, 0, "packed");
+      keptShop.items = [{
+        _id: new Types.ObjectId(),
+        seller_product_id: new Types.ObjectId(),
+        variant_id: new Types.ObjectId(),
+        product_name: "Rice",
+        variant_label: "1 kg",
+        image_url: null,
+        quantity: 2,
+        unit_price: 10,
+        line_total: 20,
+      }];
+      const live = (order_number, createdAt, shop_orders) => ({
+        order_number, createdAt: new Date(createdAt), status: "processing", shop_orders,
+        customer_snapshot: { name: "Test customer", phone: "+12025550111" },
+        delivery_address: { address: address.address },
+        payment_method: "cod", payment_status: "pending",
+      });
+      const { insertedIds } = await orderModel.collection.insertMany([
+        live("SUMMARY-ACTIVE", "2027-01-01T01:00:00.000Z", [
+          keptShop, shop(seller, 0, "rejected"), shop(otherSeller, 0, "processing"),
+        ]),
+        live("SUMMARY-PROCESSING", "2027-01-01T00:00:00.000Z", [shop(seller, 0, "processing")]),
+        live("SUMMARY-REJECTED", "2027-01-01T03:00:00.000Z", [
+          shop(seller, 0, "rejected"), shop(otherSeller, 0, "processing"),
+        ]),
+      ]);
+      const { insertedIds: archivedIds } = await orderHistoryModel.collection.insertMany([
+        archive("INCOME-OUTSIDE", "2026-12-27T18:29:59.999Z", "paid", [shop(seller, 100)]),
+        archive("INCOME-WEEK", "2026-12-27T18:30:00.000Z", "paid", [shop(seller, 25)]),
+        archive("INCOME-TODAY", "2026-12-31T18:30:00.000Z", "not_required", [
+          shop(seller, 30), shop(seller, 5), shop(seller, 90, "rejected"), shop(otherSeller, 100),
+        ]),
+        archive("INCOME-PENDING", "2027-01-01T01:00:00.000Z", "pending", [shop(seller, 100)], "2026-12-31T18:29:59.999Z"),
+        archive("INCOME-REFUNDED", "2027-01-01T01:00:00.000Z", "refunded", [shop(seller, 100)]),
+        archive("INCOME-FUTURE", "2027-01-01T06:00:00.001Z", "paid", [shop(seller, 100)]),
+        { order_number: "SUMMARY-CANCELLED", status: "cancelled", shop_orders: [shop(seller, 0, "cancelled")] },
+      ]);
+
+      const { _id, ...totals } = await getSellerSummaryTotals(seller, kolkataIncomePeriodStarts(now), now);
+      assert.deepEqual(totals, {
+        today: 35, week: 60, month: 35, year: 35,
+        active_order_count: 2, delivered_order_count: 7, rejected_cancelled_order_count: 4,
+        monthly_order_count: 8, total_order_count: 13,
+      });
+      assert.deepEqual(await service.sellerSummary(new Types.ObjectId()), {
+        income: { today: 0, month: 0, week: 0, year: 0 },
+        active_order_count: 0, delivered_order_count: 0, rejected_cancelled_order_count: 0,
+        monthly_order_count: 0, total_order_count: 0,
+      });
+
+      const first = await service.listSeller(seller, { status: "active", page: 1, limit: 1 });
+      assert.deepEqual(first.pagination, { page: 1, limit: 1, total: 2, total_pages: 2 });
+      assert.deepEqual(first.items.map((order) => order.order_id), [insertedIds[1]]);
+      assert.equal(first.items[0].shop_orders[0].status, "processing");
+      const second = await service.listSeller(seller, { status: "active", page: 2, limit: 1 });
+      const { _id: itemId, image_url, ...item } = keptShop.items[0];
+      assert.deepEqual(second.items, [{
+        order_id: insertedIds[0], payment_method: "cod", payment_status: "pending",
+        shop_orders: [{ shop_order_id: keptShop._id, status: "packed", items: [item] }],
+      }]);
+
+      const delivered = await service.listSeller(seller, { status: "delivered", limit: 2 });
+      assert.deepEqual(delivered.pagination, { page: 1, limit: 2, total: 6, total_pages: 3 });
+      assert.deepEqual(delivered.items.map((order) => order.order_id), [archivedIds[5], archivedIds[4]]);
+      assert.deepEqual(delivered.items.map((order) => order.shop_orders[0].status), ["delivered", "delivered"]);
+
+      const rejectedCancelled = await service.listSeller(seller, { status: "rejected_cancelled" });
+      assert.equal(rejectedCancelled.pagination.total, 4);
+      assert.deepEqual(rejectedCancelled.items.map((order) => order.order_id), [
+        insertedIds[2], insertedIds[0], archivedIds[2], archivedIds[6],
+      ]);
+      assert.ok(rejectedCancelled.items.every((order) => order.shop_orders.length === 1));
+      assert.deepEqual(rejectedCancelled.items.map((order) => order.shop_orders[0].status), [
+        "rejected", "rejected", "rejected", "cancelled",
+      ]);
+
+      const unfiltered = await service.listSeller(seller, { limit: 1 });
+      assert.equal(unfiltered.pagination.total, 3);
+      assert.ok(unfiltered.items[0].order_id.equals(insertedIds[2]));
+      assert.equal(unfiltered.items[0].shop_orders.length, 1);
+    });
 
     await t.test(
       "order placement binds a key to its request through concurrent placement and archival",
@@ -512,6 +608,18 @@ test(
           order.order_id,
         );
         assert.equal(detail.status, "out_for_delivery");
+        assert.equal(detail.shop_orders.length, 2);
+        const sellerDetail = await service.sellerDetail(kept.seller_id, order.order_id);
+        assert.equal(sellerDetail.payment_method, "cod");
+        assert.deepEqual(sellerDetail.shop_orders.map(({ shop_order_id, status }) => ({ shop_order_id, status })), [
+          { shop_order_id: params(kept).shop_order_id, status: "out_for_delivery" },
+        ]);
+        assert.equal(Object.hasOwn(sellerDetail, "customer"), false);
+        assert.equal(Object.hasOwn(sellerDetail, "delivery_address"), false);
+        assert.equal(Object.hasOwn(sellerDetail.shop_orders[0], "commission_pct"), false);
+        assert.equal(Object.hasOwn(sellerDetail.shop_orders[0], "commission_amount"), false);
+        assert.equal(typeof sellerDetail.shop_orders[0].seller_earning, "number");
+        await assert.rejects(service.sellerDetail(new Types.ObjectId(), order.order_id), { statusCode: 404 });
         assert.equal(detail.pricing.items_total_original, 1000);
         assert.equal(detail.pricing.items_total, 600);
         assert.equal(detail.pricing.coupon_discount, 0);
@@ -588,6 +696,10 @@ test(
           (await service.customerDetail(customer._id, order.order_id)).status,
           "delivered",
         );
+        const archivedSellerDetail = await service.sellerDetail(rejected.seller_id, order.order_id);
+        assert.deepEqual(archivedSellerDetail.shop_orders.map(({ shop_order_id, status }) => ({ shop_order_id, status })), [
+          { shop_order_id: params(rejected).shop_order_id, status: "rejected" },
+        ]);
         await assert.rejects(
           service.completeDelivery(rider._id, order.order_id),
           { statusCode: 409 },
@@ -763,10 +875,13 @@ test(
               .payment_status,
             "not_required",
           );
-          assert.equal(
-            (await service.sellerEarnings(kept.seller_id)).items.length,
-            1,
-          );
+          const archived = await orderHistoryModel.findById(order.order_id).lean();
+          const earning = archived.shop_orders.find((shop) => shop.seller_id.equals(kept.seller_id)).seller_earning;
+          assert.deepEqual(await service.sellerSummary(kept.seller_id), {
+            income: { today: earning, month: earning, week: earning, year: earning },
+            active_order_count: 0, delivered_order_count: 1, rejected_cancelled_order_count: 0,
+            monthly_order_count: 1, total_order_count: 1,
+          });
         } finally {
           if (previousFee === undefined) delete process.env.DELIVERY_FEE;
           else process.env.DELIVERY_FEE = previousFee;

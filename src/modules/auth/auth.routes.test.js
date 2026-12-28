@@ -246,7 +246,7 @@ test("POST /auth/seller/signup registers a seller and first shop", async (t) => 
     url: "/auth/seller/signup",
     payload: {
       user_email: "  SELLER@EXAMPLE.COM  ",
-      user_phone_no: "+919876543210",
+      idToken: "firebase-id-token",
       first_name: "  Jane  ",
       last_name: "  Doe  ",
       shop_name: "  Jane's Store  ",
@@ -258,6 +258,7 @@ test("POST /auth/seller/signup registers a seller and first shop", async (t) => 
   });
 
   assert.equal(response.statusCode, 201);
+  assert.equal(receivedInput.idToken, "firebase-id-token");
   assert.equal(receivedInput.user_email, "seller@example.com");
   assert.equal(receivedInput.first_name, "Jane");
   assert.equal(receivedInput.shop_name, "Jane's Store");
@@ -273,7 +274,7 @@ test("POST /auth/seller/signup registers a seller and first shop", async (t) => 
   assert.equal(tokenPayload.role, "seller");
 });
 
-test("POST /auth/seller/signup rejects client supplied seller_id", async (t) => {
+test("POST /auth/seller/signup requires a token and rejects system-controlled fields", async (t) => {
   const authService = {
     async registerSeller() {
       assert.fail("service must not run for invalid input");
@@ -282,22 +283,28 @@ test("POST /auth/seller/signup rejects client supplied seller_id", async (t) => 
   const app = buildApp({ connectDatabase: false, authService });
   t.after(() => app.close());
 
-  const response = await app.inject({
-    method: "POST",
-    url: "/auth/seller/signup",
-    payload: {
-      user_phone_no: "+919876543210",
-      first_name: "Jane",
-      shop_name: "Jane's Store",
-      shop_address: "123 Main Street",
-      seller_id: "64b000000000000000000001",
-      operating_hours: { open: "09:00", close: "18:00" },
-      shop_type_id: "64b000000000000000000003",
-      coordinates: [77.5946, 12.9716],
-    },
-  });
+  const details = {
+    first_name: "Jane",
+    shop_name: "Jane's Store",
+    shop_address: "123 Main Street",
+    operating_hours: { open: "09:00", close: "18:00" },
+    shop_type_id: "64b000000000000000000003",
+    coordinates: [77.5946, 12.9716],
+  };
+  for (const [extra, message] of [
+    [{ idToken: undefined }, /idToken/],
+    [{ seller_id: "64b000000000000000000001" }, /seller_id/],
+    [{ user_phone_no: "+919876543210" }, /user_phone_no/],
+  ]) {
+    const response = await app.inject({
+      method: "POST",
+      url: "/auth/seller/signup",
+      payload: { ...details, idToken: "firebase-id-token", ...extra },
+    });
 
-  assert.equal(response.statusCode, 400);
+    assert.equal(response.statusCode, 400);
+    assert.match(response.json().message, message);
+  }
 });
 
 test("POST /auth/customer/signup registers a normalized customer", async (t) => {

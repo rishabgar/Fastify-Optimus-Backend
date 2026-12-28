@@ -19,10 +19,6 @@ export function registerErrorHandlers(app) {
 
     if (statusCode >= 500) {
       request.log.error({ err: error }, "Unhandled request error");
-
-      if (process.env.environment === "development") {
-        console.error("Unhandled request error:", error);
-      }
     }
 
     return fail(reply, {

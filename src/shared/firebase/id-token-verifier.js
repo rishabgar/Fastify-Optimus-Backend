@@ -25,7 +25,7 @@ function getMaxAge(cacheControl) {
 
 function validateClaims(payload, projectId, now) {
   if (
-    typeof payload.exp !== "number" ||
+    typeof payload?.exp !== "number" ||
     payload.exp <= now ||
     typeof payload.iat !== "number" ||
     payload.iat > now ||
@@ -87,24 +87,21 @@ export function createFirebaseIdTokenVerifier({
     const header = decodeJson(encodedHeader);
     const payload = decodeJson(encodedPayload);
 
-    if (header.alg !== "RS256" || typeof header.kid !== "string") {
+    if (header?.alg !== "RS256" || typeof header.kid !== "string") {
       throw new InvalidFirebaseIdTokenError();
     }
 
     let certificates = await getCertificates();
-    let certificate = certificates[header.kid];
-
-    if (!certificate) {
+    if (!Object.hasOwn(certificates, header.kid)) {
       certificates = await getCertificates(true);
-      certificate = certificates[header.kid];
     }
 
     if (
-      !certificate ||
+      !Object.hasOwn(certificates, header.kid) ||
       !verify(
         "RSA-SHA256",
         Buffer.from(`${encodedHeader}.${encodedPayload}`),
-        certificate,
+        certificates[header.kid],
         Buffer.from(encodedSignature, "base64url"),
       )
     ) {

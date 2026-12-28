@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { kolkataDayRange, onlinePayable, readPlatformCommission, remainingOrderPricing, shopOrderEarnings } from "./order.logic.js";
+import { kolkataIncomePeriodStarts, onlinePayable, readPlatformCommission, remainingOrderPricing, shopOrderEarnings } from "./order.logic.js";
 
 test("commission accepts zero and calculates the subtotal and earnings in paise", () => {
   const items = [{ line_total: 0.29 }, { line_total: 0.31 }];
@@ -16,13 +16,23 @@ test("commission accepts zero and calculates the subtotal and earnings in paise"
   }
 });
 
-test("seller earnings day rolls over at midnight in Kolkata", () => {
-  const previous = new Date("2026-12-15T18:30:00.000Z");
-  const midnight = new Date("2026-12-16T18:30:00.000Z");
-  const next = new Date("2026-12-17T18:30:00.000Z");
-
-  assert.deepEqual(kolkataDayRange(midnight.getTime() - 1), { $gte: previous, $lt: midnight });
-  assert.deepEqual(kolkataDayRange(midnight.getTime()), { $gte: midnight, $lt: next });
+test("seller income uses Kolkata midnight and Monday for each calendar period", () => {
+  const midnight = new Date("2026-12-31T18:30:00.000Z");
+  const weekStart = new Date("2026-12-27T18:30:00.000Z");
+  assert.deepEqual(kolkataIncomePeriodStarts(new Date(midnight.getTime() - 1)), {
+    today: new Date("2026-12-30T18:30:00.000Z"),
+    month: new Date("2026-11-30T18:30:00.000Z"),
+    week: weekStart,
+    year: new Date("2025-12-31T18:30:00.000Z"),
+  });
+  assert.deepEqual(kolkataIncomePeriodStarts(midnight), {
+    today: midnight,
+    month: midnight,
+    week: weekStart,
+    year: midnight,
+  });
+  const nextMonday = new Date("2027-01-03T18:30:00.000Z");
+  assert.equal(kolkataIncomePeriodStarts(nextMonday).week.getTime(), nextMonday.getTime());
 });
 
 test("partial rejection charges only the remaining shops and reapplies the coupon cap", () => {

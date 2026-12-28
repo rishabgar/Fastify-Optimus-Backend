@@ -32,6 +32,14 @@ test("unknown routes use the standard failure response", async (t) => {
   });
 });
 
+test("the retired seller earnings route returns 404", async (t) => {
+  const app = buildApp({ connectDatabase: false, jwtSecret });
+  t.after(() => app.close());
+  const response = await app.inject({ method: "GET", url: "/orders/seller/earnings?period=today" });
+  assert.equal(response.statusCode, 404);
+  assert.deepEqual(response.json(), { status: "fail", message: "Route not found", data: null });
+});
+
 test("JWT authentication errors use the global unauthorized message", async (t) => {
   const app = buildApp({ connectDatabase: false, jwtSecret });
   t.after(() => app.close());

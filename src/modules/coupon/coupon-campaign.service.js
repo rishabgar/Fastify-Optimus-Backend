@@ -1,5 +1,6 @@
 import { HttpError } from "../../shared/http/http-error.js";
 import { couponRepository } from "./coupon.repository.js";
+import { escapeRegExp } from "../../shared/utils/utility.js";
 
 const SORT_FIELDS = {
   created_at: "createdAt",
@@ -18,10 +19,6 @@ function duplicateCodeError() {
 
 function normalizeCode(code) {
   return code.trim().toUpperCase();
-}
-
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function validateCampaign(input) {

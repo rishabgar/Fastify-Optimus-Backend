@@ -160,11 +160,17 @@ test("auth service registers a seller and shop in one transaction", async () => 
       return createdShop;
     },
   };
-  const service = createAuthService({ repository });
+  const service = createAuthService({
+    repository,
+    async verifyIdToken(idToken) {
+      assert.equal(idToken, "firebase-id-token");
+      return phoneToken()();
+    },
+  });
 
   const result = await service.registerSeller({
     user_email: "seller@example.com",
-    user_phone_no: "+919876543210",
+    idToken: "firebase-id-token",
     first_name: "Jane",
     shop_name: "Jane's Store",
     shop_address: "123 Main Street",
@@ -174,10 +180,36 @@ test("auth service registers a seller and shop in one transaction", async () => 
   });
 
   assert.equal(createdSeller.password, undefined);
+  assert.equal(createdSeller.user_phone_no, "+919876543210");
+  assert.equal(Object.hasOwn(createdSeller, "idToken"), false);
   assert.equal(createdSeller.user_type, "seller");
   assert.equal(createdShop.seller_id, "seller-1");
   assert.deepEqual(result, { seller_id: "seller-1", shop_id: "shop-1" });
   assert.equal(session.ended, true);
+});
+
+test("auth service rejects seller signup before writing when phone authentication is missing or invalid", async () => {
+  const repository = {
+    async startSession() {
+      assert.fail("a session must not start before phone verification");
+    },
+  };
+
+  for (const verifyIdToken of [
+    async () => {
+      throw new InvalidFirebaseIdTokenError();
+    },
+    async () => ({
+      phone_number: "+919876543210",
+      firebase: { sign_in_provider: "password" },
+    }),
+  ]) {
+    const service = createAuthService({ repository, verifyIdToken });
+    await assert.rejects(
+      service.registerSeller({ idToken: "firebase-id-token" }),
+      { statusCode: 401 },
+    );
+  }
 });
 
 test("auth service aborts seller signup when shop creation fails", async () => {
@@ -214,11 +246,11 @@ test("auth service aborts seller signup when shop creation fails", async () => {
       throw new Error("shop write failed");
     },
   };
-  const service = createAuthService({ repository });
+  const service = createAuthService({ repository, verifyIdToken: phoneToken() });
 
   await assert.rejects(
     service.registerSeller({
-      user_phone_no: "+919876543210",
+      idToken: "firebase-id-token",
       first_name: "Jane",
       shop_type_id: "shop-type-1",
     }),

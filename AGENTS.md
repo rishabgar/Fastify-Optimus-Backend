@@ -1,5 +1,8 @@
 # AGENTS.md
 
+> [!IMPORTANT]
+> **Use a Ponytail skill for every coding task.** Choose the `ponytail` skill or a specialized `ponytail-*` skill based on the task, then read and follow that skill's instructions.
+
 ## Project and non-negotiables
 
 This is the Fastify backend for the Optimuskart e-commerce platform.
@@ -118,8 +121,8 @@ Inventory may live in `seller_product` variants (`product_quantity`, `available_
 `product_category` is admin-managed master data. Only admins create, update, activate, deactivate, or delete categories; sellers only select existing categories. Public reads require no JWT unless explicitly needed, return only active/non-deleted categories, and belong in the category/product-category module. Current public lookups:
 
 ```text
-GET /categories?shop_id=<shop_id>
-GET /categories?shop_type_id=<shop_type_id>
+GET /categories/shop_id/:shop_id
+GET /categories/shop_type_id/:shop_type_id
 ```
 
 ### Shops and shop types

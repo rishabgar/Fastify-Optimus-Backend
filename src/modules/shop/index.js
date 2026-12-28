@@ -13,8 +13,5 @@ export default async function shopModule(app, options) {
   app.decorate("shopModel", shopModel);
 
   const service = options.shopService ?? createShopService();
-  await app.register(shopRoutes, {
-    service,
-    isProduction: options.isProduction,
-  });
+  await app.register(shopRoutes, { service });
 }

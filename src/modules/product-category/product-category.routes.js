@@ -1,19 +1,13 @@
 import { optionalAuthenticated, requireAdmin } from "../../shared/http/auth-guards.js";
 import { createProductCategoryController } from "./product-category.controller.js";
 import {
-  adminCategoryListSchema,
   categoryScopeQuerySchema,
-  categoryParamsSchema,
   createCategorySchema,
   productCategoryParamsSchema,
-  publicCategoryListSchema,
   updateCategorySchema,
 } from "./product-category.schema.js";
 
-export default async function productCategoryRoutes(
-  app,
-  { service, isDevelopment },
-) {
+export default async function productCategoryRoutes(app, { service }) {
   const controller = createProductCategoryController(service);
   const adminOnly = { onRequest: requireAdmin };
 
@@ -55,36 +49,4 @@ export default async function productCategoryRoutes(
     },
     controller.listByScope,
   );
-
-  if (isDevelopment) {
-    app.get(
-      "/admin/product-categories",
-      {
-        ...adminOnly,
-        schema: { querystring: adminCategoryListSchema },
-      },
-      controller.listAdmin,
-    );
-    app.get(
-      "/admin/product-categories/:category_id",
-      {
-        ...adminOnly,
-        schema: { params: categoryParamsSchema },
-      },
-      controller.getById,
-    );
-    app.patch(
-      "/admin/product-categories/:category_id/restore",
-      {
-        ...adminOnly,
-        schema: { params: categoryParamsSchema },
-      },
-      controller.restore,
-    );
-    app.get(
-      "/product-categories",
-      { schema: { querystring: publicCategoryListSchema } },
-      controller.listPublic,
-    );
-  }
 }

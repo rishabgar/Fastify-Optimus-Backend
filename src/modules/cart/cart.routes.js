@@ -3,7 +3,6 @@ import { createCartController } from "./cart.controller.js";
 import {
   addCartItemSchema,
   addCartItemResponseSchema,
-  cartResponseSchema,
   getCartResponseSchema,
   cartUserQuerySchema,
   removeCartItemResponseSchema,

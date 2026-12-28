@@ -5,13 +5,12 @@ import { buildApp } from "../../../app.js";
 const jwtSecret = "test-jwt-secret";
 const sellerId = "64b000000000000000000001";
 const shopId = "64b000000000000000000002";
-const shopTypeId = "64b000000000000000000003";
 
-function buildTestApp(shopService, { role = "seller", isProduction = false } = {}) {
+function buildTestApp(shopService, { role = "seller", environment } = {}) {
   return buildApp({
     connectDatabase: false,
     jwtSecret,
-    isProduction,
+    environment,
     shopService,
     authService: {
       async loginAdmin() {
@@ -29,53 +28,6 @@ async function tokenFor(app) {
   });
   return response.json().data.token;
 }
-
-function createPayload() {
-  return {
-    shop_name: "Health Store",
-    shop_address: "123 Main Street",
-    operating_hours: { open: "09:00", close: "22:30" },
-    shop_type_id: shopTypeId,
-    seller_location: { coordinates: [77.5946, 12.9716] },
-  };
-}
-
-test("seller shop creation derives seller id from JWT", async (t) => {
-  let actorId;
-  const app = buildTestApp({
-    async create(input, id) {
-      actorId = id;
-      assert.equal(input.seller_id, undefined);
-      return { _id: shopId, ...input, seller_id: id };
-    },
-  });
-  t.after(() => app.close());
-  const token = await tokenFor(app);
-
-  const response = await app.inject({
-    method: "POST",
-    url: "/shop/seller/shops",
-    headers: { authorization: `Bearer ${token}` },
-    payload: { ...createPayload(), seller_id: "64b000000000000000000009" },
-  });
-
-  assert.equal(response.statusCode, 201);
-  assert.equal(actorId, sellerId);
-});
-
-test("non-sellers cannot access seller shop APIs", async (t) => {
-  const app = buildTestApp({}, { role: "customer" });
-  t.after(() => app.close());
-  const token = await tokenFor(app);
-
-  const response = await app.inject({
-    method: "GET",
-    url: "/shop/seller/shops",
-    headers: { authorization: `Bearer ${token}` },
-  });
-
-  assert.equal(response.statusCode, 403);
-});
 
 test("seller shop detail route is not available", async (t) => {
   const app = buildTestApp({});
@@ -416,7 +368,7 @@ test("nearby endpoint rejects removed query parameters", async (t) => {
   }
 });
 
-test("only core shop routes remain available in production", async (t) => {
+test("core shop routes still work and development shop routes are gone", async (t) => {
   const detail = {
     shop_id: shopId,
     shop_name: "Health Store",
@@ -440,7 +392,7 @@ test("only core shop routes remain available in production", async (t) => {
         return detail;
       },
     },
-    { isProduction: true },
+    { environment: "development" },
   );
   t.after(() => app.close());
   const token = await tokenFor(app);
@@ -477,37 +429,12 @@ test("only core shop routes remain available in production", async (t) => {
     }),
   ]);
 
-  assert.deepEqual(
-    unavailableResponses.map((response) => response.statusCode),
-    [404, 404, 404, 404, 404],
-  );
-});
-
-test("non-production shop routes remain registered", async (t) => {
-  const app = buildTestApp({
-    async listSeller() {
-      return { items: [], pagination: {} };
-    },
-    async remove() {
-      return { _id: shopId, is_deleted: true };
-    },
-    async listCustomer() {
-      return { items: [], pagination: {} };
-    },
-  });
-  t.after(() => app.close());
-  const token = await tokenFor(app);
-  const headers = { authorization: `Bearer ${token}` };
-
-  const responses = await Promise.all([
-    app.inject({ method: "GET", url: "/shop/seller/shops", headers }),
-    app.inject({
-      method: "DELETE",
-      url: `/shop/seller/shops/${shopId}`,
-      headers,
-    }),
-    app.inject({ method: "GET", url: "/shop/shops" }),
-  ]);
-
-  for (const response of responses) assert.equal(response.statusCode, 200);
+  for (const response of unavailableResponses) {
+    assert.equal(response.statusCode, 404);
+    assert.deepEqual(response.json(), {
+      status: "fail",
+      message: "Route not found",
+      data: null,
+    });
+  }
 });

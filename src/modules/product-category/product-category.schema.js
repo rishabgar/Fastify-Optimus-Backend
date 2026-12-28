@@ -37,13 +37,6 @@ export const updateCategorySchema = {
   },
 };
 
-export const categoryParamsSchema = {
-  type: "object",
-  additionalProperties: false,
-  required: ["category_id"],
-  properties: { category_id: objectIdSchema },
-};
-
 export const productCategoryParamsSchema = {
   type: "object",
   additionalProperties: false,
@@ -70,35 +63,4 @@ export const categoryScopeQuerySchema = {
       not: { required: ["shop_id"] },
     },
   ],
-};
-
-export const adminCategoryListSchema = {
-  type: "object",
-  additionalProperties: false,
-  properties: {
-    page: { type: "integer", minimum: 1, default: 1 },
-    limit: { type: "integer", minimum: 1, maximum: 100, default: 20 },
-    search: { type: "string", minLength: 1, maxLength: 150 },
-    is_active: { type: "boolean" },
-    is_deleted: { type: "boolean" },
-    include_deleted: { type: "boolean", default: false },
-    sort_by: {
-      type: "string",
-      enum: ["sort_order", "name", "created_at"],
-      default: "sort_order",
-    },
-    sort_direction: {
-      type: "string",
-      enum: ["asc", "desc"],
-      default: "asc",
-    },
-  },
-};
-
-export const publicCategoryListSchema = {
-  type: "object",
-  additionalProperties: false,
-  properties: {
-    search: { type: "string", minLength: 1, maxLength: 150 },
-  },
 };

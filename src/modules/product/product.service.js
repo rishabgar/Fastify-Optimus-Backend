@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { HttpError } from "../../shared/http/http-error.js";
 import { productRepository } from "./product.repository.js";
+import { escapeRegExp } from "../../shared/utils/utility.js";
 
 function notFound(message, field) {
   return new HttpError(404, message, { field });
@@ -16,10 +17,6 @@ function duplicateSkuError() {
 
 function defaultGenerateSku() {
   return `MP-${randomUUID().replaceAll("-", "").toUpperCase()}`;
-}
-
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function pagination(query) {

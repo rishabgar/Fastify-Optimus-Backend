@@ -154,45 +154,6 @@ test("delete blocks categories referenced by active products", async () => {
   );
 });
 
-test("admin list excludes deleted categories and uses stable default sorting", async () => {
-  let options;
-  const service = createProductCategoryService({
-    repository: {
-      async listAdmin(input) {
-        options = input;
-        return { items: [], total: 0 };
-      },
-    },
-  });
-
-  const result = await service.listAdmin({ page: 1, limit: 20 });
-
-  assert.deepEqual(options.filter, { is_deleted: false });
-  assert.deepEqual(options.sort, {
-    sort_order: 1,
-    product_category_name: 1,
-  });
-  assert.equal(result.pagination.total_pages, 0);
-});
-
-test("restore does not automatically activate a category", async () => {
-  let receivedAdminId;
-  const service = createProductCategoryService({
-    repository: {
-      async restore(id, actorId) {
-        assert.equal(id, categoryId);
-        receivedAdminId = actorId;
-        return { _id: id, is_deleted: false, is_active: false };
-      },
-    },
-  });
-
-  const restored = await service.restore(categoryId, adminId);
-
-  assert.equal(receivedAdminId, adminId);
-  assert.equal(restored.is_active, false);
-});
-
 test("listByShop verifies availability before loading categories", async () => {
   const categories = [{ _id: categoryId }];
   const service = createProductCategoryService({

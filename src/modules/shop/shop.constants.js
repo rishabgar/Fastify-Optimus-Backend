@@ -8,8 +8,3 @@ export const SELLER_EDITABLE_SHOP_FIELDS = Object.freeze([
   "seller_location",
   "is_closed",
 ]);
-
-export const DEV_EDITABLE_SHOP_FIELDS = Object.freeze([
-  ...SELLER_EDITABLE_SHOP_FIELDS,
-  "is_active",
-]);

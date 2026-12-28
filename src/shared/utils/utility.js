@@ -9,3 +9,7 @@ export function normalizePhoneNumber(phoneNumber) {
     ? normalizedPhoneNumber
     : null;
 }
+
+export function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}

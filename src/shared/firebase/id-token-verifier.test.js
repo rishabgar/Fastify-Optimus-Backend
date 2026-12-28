@@ -18,6 +18,24 @@ function createToken(privateKey, payload) {
   return `${content}.${signature.toString("base64url")}`;
 }
 
+test("Firebase verifier rejects malformed headers and unknown key IDs", async () => {
+  const verifyIdToken = createFirebaseIdTokenVerifier({
+    projectId: "test-project",
+    fetchImpl: async () => ({
+      ok: true,
+      headers: { get: () => null },
+      json: async () => ({}),
+    }),
+  });
+
+  for (const header of [null, { alg: "RS256", kid: "constructor" }]) {
+    await assert.rejects(
+      verifyIdToken(`${encode(header)}.${encode({})}.signature`),
+      InvalidFirebaseIdTokenError,
+    );
+  }
+});
+
 test("Firebase verifier validates signature and required claims", async () => {
   const { privateKey, publicKey } = generateKeyPairSync("rsa", {
     modulusLength: 2048,

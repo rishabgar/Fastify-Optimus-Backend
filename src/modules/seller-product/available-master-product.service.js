@@ -1,9 +1,6 @@
 import { HttpError } from "../../shared/http/http-error.js";
 import { sellerProductRepository } from "./seller-product.repository.js";
-
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
+import { escapeRegExp } from "../../shared/utils/utility.js";
 
 function pageData(items, total, page, limit) {
   return {

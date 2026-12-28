@@ -1,20 +1,8 @@
 import { Types } from "mongoose";
 import { HttpError } from "../../shared/http/http-error.js";
-import {
-  DEV_EDITABLE_SHOP_FIELDS,
-  SELLER_EDITABLE_SHOP_FIELDS,
-} from "./shop.constants.js";
+import { SELLER_EDITABLE_SHOP_FIELDS } from "./shop.constants.js";
 import { shopRepository } from "./shop.repository.js";
-
-const SELLER_SORT_FIELDS = {
-  created_at: "createdAt",
-  name: "shop_name",
-  updated_at: "updatedAt",
-};
-
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
+import { escapeRegExp } from "../../shared/utils/utility.js";
 
 function notFoundError() {
   return new HttpError(404, "Shop not found", { field: "shop_id" });
@@ -154,41 +142,6 @@ export function createShopService({
   }
 
   return {
-    validateShopType,
-    verifyOwnership,
-
-    async create(input, sellerId) {
-      await validateShopType(input.shop_type_id);
-      return repository.create({ ...input, seller_id: sellerId });
-    },
-
-    async listSeller(sellerId, query) {
-      const page = query.page ?? 1;
-      const limit = query.limit ?? 20;
-      const filter = { seller_id: sellerId, is_deleted: false };
-      if (query.search) {
-        filter.shop_name = {
-          $regex: escapeRegExp(query.search.trim()),
-          $options: "i",
-        };
-      }
-      if (query.is_active !== undefined) filter.is_active = query.is_active;
-      if (query.is_closed !== undefined) filter.is_closed = query.is_closed;
-      if (query.shop_type_id) filter.shop_type_id = query.shop_type_id;
-
-      const direction = query.sort_direction === "asc" ? 1 : -1;
-      const sort = {
-        [SELLER_SORT_FIELDS[query.sort_by ?? "created_at"]]: direction,
-      };
-      const result = await repository.listSeller({
-        filter,
-        sort,
-        skip: (page - 1) * limit,
-        limit,
-      });
-      return pageResult(result.items, result.total, page, limit);
-    },
-
     async update(shopId, sellerId, input) {
       await verifyOwnership(shopId, sellerId);
       const updates = pick(input, SELLER_EDITABLE_SHOP_FIELDS);
@@ -196,56 +149,6 @@ export function createShopService({
       const shop = await repository.updateOwned(shopId, sellerId, updates);
       if (!shop) throw notFoundError();
       return omitMongooseTimestamps(shop);
-    },
-
-    async remove(shopId, sellerId) {
-      await verifyOwnership(shopId, sellerId);
-      const shop = await repository.softDeleteOwned(shopId, sellerId);
-      if (!shop) throw notFoundError();
-      return shop;
-    },
-
-    async listCustomer(query) {
-      const page = query.page ?? 1;
-      const limit = query.limit ?? 20;
-      const match = { is_active: true, is_deleted: false };
-      if (query.search) {
-        match.shop_name = {
-          $regex: escapeRegExp(query.search.trim()),
-          $options: "i",
-        };
-      }
-      if (query.shop_type_id) match.shop_type_id = query.shop_type_id;
-      if (query.is_closed !== undefined) match.is_closed = query.is_closed;
-
-      let result;
-      if (query.longitude !== undefined || query.latitude !== undefined) {
-        if (query.longitude === undefined || query.latitude === undefined) {
-          throw new HttpError(
-            400,
-            "Longitude and latitude must be provided together",
-          );
-        }
-        result = await repository.listCustomerNearby({
-          coordinates: [query.longitude, query.latitude],
-          maxDistance: (query.radius ?? 10) * 1000,
-          match,
-          skip: (page - 1) * limit,
-          limit,
-        });
-      } else {
-        const direction = query.sort_direction === "desc" ? -1 : 1;
-        result = await repository.listCustomer({
-          match,
-          sort: {
-            [query.sort_by === "created_at" ? "createdAt" : "shop_name"]:
-              direction,
-          },
-          skip: (page - 1) * limit,
-          limit,
-        });
-      }
-      return pageResult(result.items, result.total, page, limit);
     },
 
     async listNearby(query) {
@@ -302,14 +205,6 @@ export function createShopService({
         page,
         limit,
       );
-    },
-
-    async updateForDevelopment(shopId, input) {
-      const updates = pick(input, DEV_EDITABLE_SHOP_FIELDS);
-      if (updates.shop_type_id) await validateShopType(updates.shop_type_id);
-      const shop = await repository.updateForDevelopment(shopId, updates);
-      if (!shop) throw notFoundError();
-      return shop;
     },
   };
 }

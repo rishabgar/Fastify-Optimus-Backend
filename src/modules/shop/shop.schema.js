@@ -1,3 +1,5 @@
+import { SELLER_EDITABLE_SHOP_FIELDS } from "./shop.constants.js";
+
 const objectIdSchema = {
   type: "string",
   pattern: "^[0-9a-fA-F]{24}$",
@@ -46,34 +48,10 @@ const editableProperties = {
   seller_location: locationSchema,
 };
 
-export const createShopSchema = {
-  type: "object",
-  additionalProperties: false,
-  required: [
-    "shop_name",
-    "shop_address",
-    "operating_hours",
-    "shop_type_id",
-    "seller_location",
-  ],
-  properties: editableProperties,
-};
-
 export const updateShopSchema = {
   type: "object",
   additionalProperties: false,
-  propertyNames: {
-    enum: [
-      "shop_name",
-      "shop_address",
-      "shop_image",
-      "operating_hours",
-      "gst_number",
-      "shop_type_id",
-      "seller_location",
-      "is_closed",
-    ],
-  },
+  propertyNames: { enum: SELLER_EDITABLE_SHOP_FIELDS },
   minProperties: 1,
   properties: {
     ...editableProperties,
@@ -95,57 +73,6 @@ export const shopDetailQuerySchema = {
     shop_id: objectIdSchema,
     page: { type: "integer", minimum: 1 },
     limit: { type: "integer", minimum: 1, maximum: 100 },
-  },
-};
-
-const paginationProperties = {
-  page: { type: "integer", minimum: 1, default: 1 },
-  limit: { type: "integer", minimum: 1, maximum: 100, default: 20 },
-};
-
-export const sellerShopListSchema = {
-  type: "object",
-  additionalProperties: false,
-  properties: {
-    ...paginationProperties,
-    search: { type: "string", minLength: 1, maxLength: 200 },
-    is_active: { type: "boolean" },
-    is_closed: { type: "boolean" },
-    shop_type_id: objectIdSchema,
-    sort_by: {
-      type: "string",
-      enum: ["created_at", "updated_at", "name"],
-      default: "created_at",
-    },
-    sort_direction: {
-      type: "string",
-      enum: ["asc", "desc"],
-      default: "desc",
-    },
-  },
-};
-
-export const customerShopListSchema = {
-  type: "object",
-  additionalProperties: false,
-  properties: {
-    ...paginationProperties,
-    search: { type: "string", minLength: 1, maxLength: 200 },
-    shop_type_id: objectIdSchema,
-    is_closed: { type: "boolean" },
-    longitude: { type: "number", minimum: -180, maximum: 180 },
-    latitude: { type: "number", minimum: -90, maximum: 90 },
-    radius: { type: "number", exclusiveMinimum: 0, maximum: 100 },
-    sort_by: {
-      type: "string",
-      enum: ["name", "created_at"],
-      default: "name",
-    },
-    sort_direction: {
-      type: "string",
-      enum: ["asc", "desc"],
-      default: "asc",
-    },
   },
 };
 
@@ -172,16 +99,5 @@ export const nearbyShopListSchema = {
       maximum: 100000,
       default: 1000,
     },
-  },
-};
-
-export const developmentUpdateSchema = {
-  type: "object",
-  additionalProperties: false,
-  minProperties: 1,
-  properties: {
-    ...editableProperties,
-    is_closed: { type: "boolean" },
-    is_active: { type: "boolean" },
   },
 };
