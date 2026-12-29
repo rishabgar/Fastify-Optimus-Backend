@@ -24,7 +24,7 @@ export function createOrderController(service) {
     sellerReject: async (request, reply) => success(reply, { data: await service.sellerTransition(request.user.user_id, request.params, "rejected", request.body.reason) }),
     availableTasks: async (request, reply) => success(reply, { data: await service.availableTasks(request.query) }),
     myTasks: async (request, reply) => success(reply, { data: await service.myTasks(request.user.user_id, request.query) }),
-    deliveryEarnings: async (request, reply) => success(reply, { data: await service.deliveryEarnings(request.user.user_id, request.query) }),
+    deliveryEarningsByDate: async (request, reply) => success(reply, { data: await service.deliveryEarningsByDate(request.user.user_id, request.query) }),
     acceptTask: async (request, reply) => success(reply, { data: await service.acceptTask(request.user.user_id, request.params.order_id) }),
     setDeliveryEarning: async (request, reply) => success(reply, { data: await service.setDeliveryEarning(request.params.order_id, request.body.earning_amount) }),
     verifyPickup: async (request, reply) => success(reply, { data: await service.verifyPickup(request.user.user_id, request.params, request.body.otp) }),

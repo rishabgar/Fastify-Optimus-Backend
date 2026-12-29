@@ -40675,7 +40675,7 @@
           ]
         },
         {
-          "name": "GET /orders/delivery/earnings",
+          "name": "GET /orders/delivery/earnings-by-date",
           "item": [
             {
               "name": "Successful request",
@@ -40693,17 +40693,23 @@
                 },
                 "header": [],
                 "url": {
-                  "raw": "{{baseUrl}}/orders/delivery/earnings",
+                  "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=2026-12-29",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
                     "orders",
                     "delivery",
-                    "earnings"
+                    "earnings-by-date"
+                  ],
+                  "query": [
+                    {
+                      "key": "date",
+                      "value": "2026-12-29"
+                    }
                   ]
                 },
-                "description": "Backend contract for GET /orders/delivery/earnings.\n\nBearer authentication uses {{deliveryPartnerToken}}.\n\nQuery fields: page, limit.\n\nUse an independently seeded order in the required state for this request."
+                "description": "Backend contract for GET /orders/delivery/earnings-by-date.\n\nBearer authentication uses {{deliveryPartnerToken}}.\n\nQuery fields: page, limit, date.\n\nReturns paginated order earnings for the authenticated delivery partner, newest first. Optional date uses YYYY-MM-DD in Asia/Kolkata. Omit date for all-time earnings. The total covers all matching orders across all pages.\n\nUse an independently seeded order in the required state for this request."
               },
               "event": [
                 {
@@ -40736,17 +40742,23 @@
                     },
                     "header": [],
                     "url": {
-                      "raw": "{{baseUrl}}/orders/delivery/earnings",
+                      "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=2026-12-29",
                       "host": [
                         "{{baseUrl}}"
                       ],
                       "path": [
                         "orders",
                         "delivery",
-                        "earnings"
+                        "earnings-by-date"
+                      ],
+                      "query": [
+                        {
+                          "key": "date",
+                          "value": "2026-12-29"
+                        }
                       ]
                     },
-                    "description": "Backend contract for GET /orders/delivery/earnings.\n\nBearer authentication uses {{deliveryPartnerToken}}.\n\nQuery fields: page, limit.\n\nUse an independently seeded order in the required state for this request."
+                    "description": "Backend contract for GET /orders/delivery/earnings-by-date.\n\nBearer authentication uses {{deliveryPartnerToken}}.\n\nQuery fields: page, limit, date.\n\nReturns paginated order earnings for the authenticated delivery partner, newest first. Optional date uses YYYY-MM-DD in Asia/Kolkata. Omit date for all-time earnings. The total covers all matching orders across all pages.\n\nUse an independently seeded order in the required state for this request."
                   },
                   "status": "OK",
                   "code": 200,
@@ -40756,7 +40768,7 @@
                       "value": "application/json; charset=utf-8"
                     }
                   ],
-                  "body": "{\n  \"status\": \"success\",\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"items\": [],\n    \"pagination\": {\n      \"page\": 1,\n      \"limit\": 20,\n      \"total\": 0,\n      \"total_pages\": 0\n    },\n    \"total\": 0\n  }\n}",
+                  "body": "{\n  \"status\": \"success\",\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"items\": [\n      {\n        \"order_id\": \"000000000000000000000012\",\n        \"amount\": 30\n      }\n    ],\n    \"pagination\": {\n      \"page\": 1,\n      \"limit\": 20,\n      \"total\": 1,\n      \"total_pages\": 1\n    },\n    \"total\": 30\n  }\n}",
                   "_postman_previewlanguage": "json"
                 },
                 {
@@ -40768,14 +40780,20 @@
                     },
                     "header": [],
                     "url": {
-                      "raw": "{{baseUrl}}/orders/delivery/earnings",
+                      "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=2026-12-29",
                       "host": [
                         "{{baseUrl}}"
                       ],
                       "path": [
                         "orders",
                         "delivery",
-                        "earnings"
+                        "earnings-by-date"
+                      ],
+                      "query": [
+                        {
+                          "key": "date",
+                          "value": "2026-12-29"
+                        }
                       ]
                     }
                   },
@@ -40806,14 +40824,20 @@
                     },
                     "header": [],
                     "url": {
-                      "raw": "{{baseUrl}}/orders/delivery/earnings",
+                      "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=2026-12-29",
                       "host": [
                         "{{baseUrl}}"
                       ],
                       "path": [
                         "orders",
                         "delivery",
-                        "earnings"
+                        "earnings-by-date"
+                      ],
+                      "query": [
+                        {
+                          "key": "date",
+                          "value": "2026-12-29"
+                        }
                       ]
                     }
                   },
@@ -40844,16 +40868,20 @@
                     },
                     "header": [],
                     "url": {
-                      "raw": "{{baseUrl}}/orders/delivery/earnings?limit=101",
+                      "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=2026-12-29&limit=101",
                       "host": [
                         "{{baseUrl}}"
                       ],
                       "path": [
                         "orders",
                         "delivery",
-                        "earnings"
+                        "earnings-by-date"
                       ],
                       "query": [
+                        {
+                          "key": "date",
+                          "value": "2026-12-29"
+                        },
                         {
                           "key": "limit",
                           "value": "101"
@@ -40871,6 +40899,88 @@
                   ],
                   "body": "{\n  \"status\": \"fail\",\n  \"message\": \"querystring/limit must be <= 100\",\n  \"data\": null\n}",
                   "_postman_previewlanguage": "json"
+                },
+                {
+                  "name": "200 All-time earnings (fixture-backed)",
+                  "originalRequest": {
+                    "method": "GET",
+                    "auth": {
+                      "type": "bearer",
+                      "bearer": [
+                        {
+                          "key": "token",
+                          "value": "{{deliveryPartnerToken}}",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "header": [],
+                    "url": {
+                      "raw": "{{baseUrl}}/orders/delivery/earnings-by-date",
+                      "host": [
+                        "{{baseUrl}}"
+                      ],
+                      "path": [
+                        "orders",
+                        "delivery",
+                        "earnings-by-date"
+                      ]
+                    }
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "content-type",
+                      "value": "application/json; charset=utf-8"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"items\": [\n      {\n        \"order_id\": \"000000000000000000000012\",\n        \"amount\": 30\n      }\n    ],\n    \"pagination\": {\n      \"page\": 1,\n      \"limit\": 20,\n      \"total\": 1,\n      \"total_pages\": 1\n    },\n    \"total\": 30\n  }\n}",
+                  "_postman_previewlanguage": "json"
+                },
+                {
+                  "name": "400 Invalid date format",
+                  "originalRequest": {
+                    "method": "GET",
+                    "auth": {
+                      "type": "bearer",
+                      "bearer": [
+                        {
+                          "key": "token",
+                          "value": "{{deliveryPartnerToken}}",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "header": [],
+                    "url": {
+                      "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=29-12-2026",
+                      "host": [
+                        "{{baseUrl}}"
+                      ],
+                      "path": [
+                        "orders",
+                        "delivery",
+                        "earnings-by-date"
+                      ],
+                      "query": [
+                        {
+                          "key": "date",
+                          "value": "29-12-2026"
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "content-type",
+                      "value": "application/json; charset=utf-8"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"fail\",\n  \"message\": \"querystring/date must match pattern \\\"^[0-9]{4}-[0-9]{2}-[0-9]{2}$\\\"\",\n  \"data\": null\n}",
+                  "_postman_previewlanguage": "json"
                 }
               ]
             },
@@ -40883,14 +40993,20 @@
                 },
                 "header": [],
                 "url": {
-                  "raw": "{{baseUrl}}/orders/delivery/earnings",
+                  "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=2026-12-29",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
                     "orders",
                     "delivery",
-                    "earnings"
+                    "earnings-by-date"
+                  ],
+                  "query": [
+                    {
+                      "key": "date",
+                      "value": "2026-12-29"
+                    }
                   ]
                 }
               },
@@ -40918,14 +41034,20 @@
                     },
                     "header": [],
                     "url": {
-                      "raw": "{{baseUrl}}/orders/delivery/earnings",
+                      "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=2026-12-29",
                       "host": [
                         "{{baseUrl}}"
                       ],
                       "path": [
                         "orders",
                         "delivery",
-                        "earnings"
+                        "earnings-by-date"
+                      ],
+                      "query": [
+                        {
+                          "key": "date",
+                          "value": "2026-12-29"
+                        }
                       ]
                     }
                   },
@@ -40958,14 +41080,20 @@
                 },
                 "header": [],
                 "url": {
-                  "raw": "{{baseUrl}}/orders/delivery/earnings",
+                  "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=2026-12-29",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
                     "orders",
                     "delivery",
-                    "earnings"
+                    "earnings-by-date"
+                  ],
+                  "query": [
+                    {
+                      "key": "date",
+                      "value": "2026-12-29"
+                    }
                   ]
                 }
               },
@@ -41000,14 +41128,20 @@
                     },
                     "header": [],
                     "url": {
-                      "raw": "{{baseUrl}}/orders/delivery/earnings",
+                      "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=2026-12-29",
                       "host": [
                         "{{baseUrl}}"
                       ],
                       "path": [
                         "orders",
                         "delivery",
-                        "earnings"
+                        "earnings-by-date"
+                      ],
+                      "query": [
+                        {
+                          "key": "date",
+                          "value": "2026-12-29"
+                        }
                       ]
                     }
                   },
@@ -41040,16 +41174,20 @@
                 },
                 "header": [],
                 "url": {
-                  "raw": "{{baseUrl}}/orders/delivery/earnings?limit=101",
+                  "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=2026-12-29&limit=101",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
                     "orders",
                     "delivery",
-                    "earnings"
+                    "earnings-by-date"
                   ],
                   "query": [
+                    {
+                      "key": "date",
+                      "value": "2026-12-29"
+                    },
                     {
                       "key": "limit",
                       "value": "101"
@@ -41088,16 +41226,20 @@
                     },
                     "header": [],
                     "url": {
-                      "raw": "{{baseUrl}}/orders/delivery/earnings?limit=101",
+                      "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=2026-12-29&limit=101",
                       "host": [
                         "{{baseUrl}}"
                       ],
                       "path": [
                         "orders",
                         "delivery",
-                        "earnings"
+                        "earnings-by-date"
                       ],
                       "query": [
+                        {
+                          "key": "date",
+                          "value": "2026-12-29"
+                        },
                         {
                           "key": "limit",
                           "value": "101"
@@ -41117,11 +41259,187 @@
                   "_postman_previewlanguage": "json"
                 }
               ]
+            },
+            {
+              "name": "All-time earnings",
+              "request": {
+                "method": "GET",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{deliveryPartnerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/orders/delivery/earnings-by-date",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "orders",
+                    "delivery",
+                    "earnings-by-date"
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Expected HTTP status\", function () {",
+                      "  if (![200].includes(pm.response.code)) throw new Error(\"Unexpected HTTP status \" + pm.response.code);",
+                      "});",
+                      "pm.test(\"Response matches the API envelope\", function () {\n  const result = pm.response.json();\n  if (Object.keys(result).sort().join(\",\") !== \"data,message,status\") throw new Error(\"Unexpected envelope keys\");\n  if (typeof result.message !== \"string\" || !result.message.length) throw new Error(\"Missing response message\");\n  if (result.status !== \"success\") throw new Error(\"Unexpected response status\");\n});"
+                    ]
+                  }
+                }
+              ],
+              "response": [
+                {
+                  "name": "200 All-time earnings (fixture-backed)",
+                  "originalRequest": {
+                    "method": "GET",
+                    "auth": {
+                      "type": "bearer",
+                      "bearer": [
+                        {
+                          "key": "token",
+                          "value": "{{deliveryPartnerToken}}",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "header": [],
+                    "url": {
+                      "raw": "{{baseUrl}}/orders/delivery/earnings-by-date",
+                      "host": [
+                        "{{baseUrl}}"
+                      ],
+                      "path": [
+                        "orders",
+                        "delivery",
+                        "earnings-by-date"
+                      ]
+                    }
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "content-type",
+                      "value": "application/json; charset=utf-8"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"message\": \"Request successful\",\n  \"data\": {\n    \"items\": [\n      {\n        \"order_id\": \"000000000000000000000012\",\n        \"amount\": 30\n      }\n    ],\n    \"pagination\": {\n      \"page\": 1,\n      \"limit\": 20,\n      \"total\": 1,\n      \"total_pages\": 1\n    },\n    \"total\": 30\n  }\n}",
+                  "_postman_previewlanguage": "json"
+                }
+              ]
+            },
+            {
+              "name": "Invalid date format",
+              "request": {
+                "method": "GET",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{deliveryPartnerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=29-12-2026",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "orders",
+                    "delivery",
+                    "earnings-by-date"
+                  ],
+                  "query": [
+                    {
+                      "key": "date",
+                      "value": "29-12-2026"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Expected HTTP status\", function () {",
+                      "  if (![400].includes(pm.response.code)) throw new Error(\"Unexpected HTTP status \" + pm.response.code);",
+                      "});",
+                      "pm.test(\"Response matches the API envelope\", function () {\n  const result = pm.response.json();\n  if (Object.keys(result).sort().join(\",\") !== \"data,message,status\") throw new Error(\"Unexpected envelope keys\");\n  if (typeof result.message !== \"string\" || !result.message.length) throw new Error(\"Missing response message\");\n  if (result.status !== \"fail\") throw new Error(\"Unexpected response status\");\n  if (result.data !== null) throw new Error(\"Unexpected error data\");\n});"
+                    ]
+                  }
+                }
+              ],
+              "response": [
+                {
+                  "name": "400 Invalid date format",
+                  "originalRequest": {
+                    "method": "GET",
+                    "auth": {
+                      "type": "bearer",
+                      "bearer": [
+                        {
+                          "key": "token",
+                          "value": "{{deliveryPartnerToken}}",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "header": [],
+                    "url": {
+                      "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=29-12-2026",
+                      "host": [
+                        "{{baseUrl}}"
+                      ],
+                      "path": [
+                        "orders",
+                        "delivery",
+                        "earnings-by-date"
+                      ],
+                      "query": [
+                        {
+                          "key": "date",
+                          "value": "29-12-2026"
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "content-type",
+                      "value": "application/json; charset=utf-8"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"fail\",\n  \"message\": \"querystring/date must match pattern \\\"^[0-9]{4}-[0-9]{2}-[0-9]{2}$\\\"\",\n  \"data\": null\n}",
+                  "_postman_previewlanguage": "json"
+                }
+              ]
             }
           ]
         },
         {
-          "name": "HEAD /orders/delivery/earnings",
+          "name": "HEAD /orders/delivery/earnings-by-date",
           "item": [
             {
               "name": "Successful request",
@@ -41139,17 +41457,23 @@
                 },
                 "header": [],
                 "url": {
-                  "raw": "{{baseUrl}}/orders/delivery/earnings",
+                  "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=2026-12-29",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
                     "orders",
                     "delivery",
-                    "earnings"
+                    "earnings-by-date"
+                  ],
+                  "query": [
+                    {
+                      "key": "date",
+                      "value": "2026-12-29"
+                    }
                   ]
                 },
-                "description": "Backend contract for HEAD /orders/delivery/earnings.\n\nBearer authentication uses {{deliveryPartnerToken}}.\n\nQuery fields: page, limit.\n\nUse an independently seeded order in the required state for this request."
+                "description": "Backend contract for HEAD /orders/delivery/earnings-by-date.\n\nBearer authentication uses {{deliveryPartnerToken}}.\n\nQuery fields: page, limit, date.\n\nReturns paginated order earnings for the authenticated delivery partner, newest first. Optional date uses YYYY-MM-DD in Asia/Kolkata. Omit date for all-time earnings. The total covers all matching orders across all pages.\n\nUse an independently seeded order in the required state for this request."
               },
               "event": [
                 {
@@ -41182,17 +41506,23 @@
                     },
                     "header": [],
                     "url": {
-                      "raw": "{{baseUrl}}/orders/delivery/earnings",
+                      "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=2026-12-29",
                       "host": [
                         "{{baseUrl}}"
                       ],
                       "path": [
                         "orders",
                         "delivery",
-                        "earnings"
+                        "earnings-by-date"
+                      ],
+                      "query": [
+                        {
+                          "key": "date",
+                          "value": "2026-12-29"
+                        }
                       ]
                     },
-                    "description": "Backend contract for HEAD /orders/delivery/earnings.\n\nBearer authentication uses {{deliveryPartnerToken}}.\n\nQuery fields: page, limit.\n\nUse an independently seeded order in the required state for this request."
+                    "description": "Backend contract for HEAD /orders/delivery/earnings-by-date.\n\nBearer authentication uses {{deliveryPartnerToken}}.\n\nQuery fields: page, limit, date.\n\nReturns paginated order earnings for the authenticated delivery partner, newest first. Optional date uses YYYY-MM-DD in Asia/Kolkata. Omit date for all-time earnings. The total covers all matching orders across all pages.\n\nUse an independently seeded order in the required state for this request."
                   },
                   "status": "OK",
                   "code": 200,
@@ -41214,14 +41544,20 @@
                     },
                     "header": [],
                     "url": {
-                      "raw": "{{baseUrl}}/orders/delivery/earnings",
+                      "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=2026-12-29",
                       "host": [
                         "{{baseUrl}}"
                       ],
                       "path": [
                         "orders",
                         "delivery",
-                        "earnings"
+                        "earnings-by-date"
+                      ],
+                      "query": [
+                        {
+                          "key": "date",
+                          "value": "2026-12-29"
+                        }
                       ]
                     }
                   },
@@ -41252,14 +41588,20 @@
                     },
                     "header": [],
                     "url": {
-                      "raw": "{{baseUrl}}/orders/delivery/earnings",
+                      "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=2026-12-29",
                       "host": [
                         "{{baseUrl}}"
                       ],
                       "path": [
                         "orders",
                         "delivery",
-                        "earnings"
+                        "earnings-by-date"
+                      ],
+                      "query": [
+                        {
+                          "key": "date",
+                          "value": "2026-12-29"
+                        }
                       ]
                     }
                   },
@@ -41290,19 +41632,105 @@
                     },
                     "header": [],
                     "url": {
-                      "raw": "{{baseUrl}}/orders/delivery/earnings?limit=101",
+                      "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=2026-12-29&limit=101",
                       "host": [
                         "{{baseUrl}}"
                       ],
                       "path": [
                         "orders",
                         "delivery",
-                        "earnings"
+                        "earnings-by-date"
                       ],
                       "query": [
                         {
+                          "key": "date",
+                          "value": "2026-12-29"
+                        },
+                        {
                           "key": "limit",
                           "value": "101"
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "content-type",
+                      "value": "application/json; charset=utf-8"
+                    }
+                  ],
+                  "body": "",
+                  "_postman_previewlanguage": "text"
+                },
+                {
+                  "name": "200 All-time earnings (fixture-backed)",
+                  "originalRequest": {
+                    "method": "HEAD",
+                    "auth": {
+                      "type": "bearer",
+                      "bearer": [
+                        {
+                          "key": "token",
+                          "value": "{{deliveryPartnerToken}}",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "header": [],
+                    "url": {
+                      "raw": "{{baseUrl}}/orders/delivery/earnings-by-date",
+                      "host": [
+                        "{{baseUrl}}"
+                      ],
+                      "path": [
+                        "orders",
+                        "delivery",
+                        "earnings-by-date"
+                      ]
+                    }
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "content-type",
+                      "value": "application/json; charset=utf-8"
+                    }
+                  ],
+                  "body": "",
+                  "_postman_previewlanguage": "text"
+                },
+                {
+                  "name": "400 Invalid date format",
+                  "originalRequest": {
+                    "method": "HEAD",
+                    "auth": {
+                      "type": "bearer",
+                      "bearer": [
+                        {
+                          "key": "token",
+                          "value": "{{deliveryPartnerToken}}",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "header": [],
+                    "url": {
+                      "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=29-12-2026",
+                      "host": [
+                        "{{baseUrl}}"
+                      ],
+                      "path": [
+                        "orders",
+                        "delivery",
+                        "earnings-by-date"
+                      ],
+                      "query": [
+                        {
+                          "key": "date",
+                          "value": "29-12-2026"
                         }
                       ]
                     }
@@ -41329,14 +41757,20 @@
                 },
                 "header": [],
                 "url": {
-                  "raw": "{{baseUrl}}/orders/delivery/earnings",
+                  "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=2026-12-29",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
                     "orders",
                     "delivery",
-                    "earnings"
+                    "earnings-by-date"
+                  ],
+                  "query": [
+                    {
+                      "key": "date",
+                      "value": "2026-12-29"
+                    }
                   ]
                 }
               },
@@ -41364,14 +41798,20 @@
                     },
                     "header": [],
                     "url": {
-                      "raw": "{{baseUrl}}/orders/delivery/earnings",
+                      "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=2026-12-29",
                       "host": [
                         "{{baseUrl}}"
                       ],
                       "path": [
                         "orders",
                         "delivery",
-                        "earnings"
+                        "earnings-by-date"
+                      ],
+                      "query": [
+                        {
+                          "key": "date",
+                          "value": "2026-12-29"
+                        }
                       ]
                     }
                   },
@@ -41404,14 +41844,20 @@
                 },
                 "header": [],
                 "url": {
-                  "raw": "{{baseUrl}}/orders/delivery/earnings",
+                  "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=2026-12-29",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
                     "orders",
                     "delivery",
-                    "earnings"
+                    "earnings-by-date"
+                  ],
+                  "query": [
+                    {
+                      "key": "date",
+                      "value": "2026-12-29"
+                    }
                   ]
                 }
               },
@@ -41446,14 +41892,20 @@
                     },
                     "header": [],
                     "url": {
-                      "raw": "{{baseUrl}}/orders/delivery/earnings",
+                      "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=2026-12-29",
                       "host": [
                         "{{baseUrl}}"
                       ],
                       "path": [
                         "orders",
                         "delivery",
-                        "earnings"
+                        "earnings-by-date"
+                      ],
+                      "query": [
+                        {
+                          "key": "date",
+                          "value": "2026-12-29"
+                        }
                       ]
                     }
                   },
@@ -41486,16 +41938,20 @@
                 },
                 "header": [],
                 "url": {
-                  "raw": "{{baseUrl}}/orders/delivery/earnings?limit=101",
+                  "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=2026-12-29&limit=101",
                   "host": [
                     "{{baseUrl}}"
                   ],
                   "path": [
                     "orders",
                     "delivery",
-                    "earnings"
+                    "earnings-by-date"
                   ],
                   "query": [
+                    {
+                      "key": "date",
+                      "value": "2026-12-29"
+                    },
                     {
                       "key": "limit",
                       "value": "101"
@@ -41534,19 +41990,199 @@
                     },
                     "header": [],
                     "url": {
-                      "raw": "{{baseUrl}}/orders/delivery/earnings?limit=101",
+                      "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=2026-12-29&limit=101",
                       "host": [
                         "{{baseUrl}}"
                       ],
                       "path": [
                         "orders",
                         "delivery",
-                        "earnings"
+                        "earnings-by-date"
                       ],
                       "query": [
                         {
+                          "key": "date",
+                          "value": "2026-12-29"
+                        },
+                        {
                           "key": "limit",
                           "value": "101"
+                        }
+                      ]
+                    }
+                  },
+                  "status": "Bad Request",
+                  "code": 400,
+                  "header": [
+                    {
+                      "key": "content-type",
+                      "value": "application/json; charset=utf-8"
+                    }
+                  ],
+                  "body": "",
+                  "_postman_previewlanguage": "text"
+                }
+              ]
+            },
+            {
+              "name": "All-time earnings",
+              "request": {
+                "method": "HEAD",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{deliveryPartnerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/orders/delivery/earnings-by-date",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "orders",
+                    "delivery",
+                    "earnings-by-date"
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Expected HTTP status\", function () {",
+                      "  if (![200].includes(pm.response.code)) throw new Error(\"Unexpected HTTP status \" + pm.response.code);",
+                      "});",
+                      "pm.test(\"HEAD response has an empty body\", function () { if (pm.response.text() !== \"\") throw new Error(\"Unexpected HEAD body\"); });"
+                    ]
+                  }
+                }
+              ],
+              "response": [
+                {
+                  "name": "200 All-time earnings (fixture-backed)",
+                  "originalRequest": {
+                    "method": "HEAD",
+                    "auth": {
+                      "type": "bearer",
+                      "bearer": [
+                        {
+                          "key": "token",
+                          "value": "{{deliveryPartnerToken}}",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "header": [],
+                    "url": {
+                      "raw": "{{baseUrl}}/orders/delivery/earnings-by-date",
+                      "host": [
+                        "{{baseUrl}}"
+                      ],
+                      "path": [
+                        "orders",
+                        "delivery",
+                        "earnings-by-date"
+                      ]
+                    }
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "content-type",
+                      "value": "application/json; charset=utf-8"
+                    }
+                  ],
+                  "body": "",
+                  "_postman_previewlanguage": "text"
+                }
+              ]
+            },
+            {
+              "name": "Invalid date format",
+              "request": {
+                "method": "HEAD",
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{deliveryPartnerToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=29-12-2026",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "orders",
+                    "delivery",
+                    "earnings-by-date"
+                  ],
+                  "query": [
+                    {
+                      "key": "date",
+                      "value": "29-12-2026"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Expected HTTP status\", function () {",
+                      "  if (![400].includes(pm.response.code)) throw new Error(\"Unexpected HTTP status \" + pm.response.code);",
+                      "});",
+                      "pm.test(\"HEAD response has an empty body\", function () { if (pm.response.text() !== \"\") throw new Error(\"Unexpected HEAD body\"); });"
+                    ]
+                  }
+                }
+              ],
+              "response": [
+                {
+                  "name": "400 Invalid date format",
+                  "originalRequest": {
+                    "method": "HEAD",
+                    "auth": {
+                      "type": "bearer",
+                      "bearer": [
+                        {
+                          "key": "token",
+                          "value": "{{deliveryPartnerToken}}",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "header": [],
+                    "url": {
+                      "raw": "{{baseUrl}}/orders/delivery/earnings-by-date?date=29-12-2026",
+                      "host": [
+                        "{{baseUrl}}"
+                      ],
+                      "path": [
+                        "orders",
+                        "delivery",
+                        "earnings-by-date"
+                      ],
+                      "query": [
+                        {
+                          "key": "date",
+                          "value": "29-12-2026"
                         }
                       ]
                     }

@@ -570,12 +570,25 @@ export function createOrderService({ rewardService = createRewardService(), onli
       ]);
       return pageData(orders.map(deliveryOrderResponse), total, paging);
     },
-    async deliveryEarnings(partnerId, query) {
+    async deliveryEarningsByDate(partnerId, query) {
       const paging = pagination(query);
+      const filter = { delivery_partner_id: new Types.ObjectId(partnerId) };
+      if (query.date !== undefined) {
+        const utcDate = new Date(`${query.date}T00:00:00.000Z`);
+        if (Number.isNaN(utcDate.getTime()) || utcDate.toISOString().slice(0, 10) !== query.date) {
+          fail(400, "Invalid earnings date");
+        }
+        const start = new Date(`${query.date}T00:00:00.000+05:30`);
+        filter.createdAt = { $gte: start, $lt: new Date(start.getTime() + 86_400_000) };
+      }
       const [result] = await deliveryEarningModel.aggregate([
-        { $match: { delivery_partner_id: new Types.ObjectId(partnerId) } },
-        { $project: { _id: 0, order_id: 1, amount: 1 } },
-        { $facet: { items: [{ $sort: { order_id: -1 } }, { $skip: paging.skip }, { $limit: paging.limit }], totals: [{ $group: { _id: null, total: { $sum: "$amount" }, count: { $sum: 1 } } }] } },
+        { $match: filter },
+        {
+          $facet: {
+            items: [{ $sort: { createdAt: -1, _id: -1 } }, { $skip: paging.skip }, { $limit: paging.limit }, { $project: { _id: 0, order_id: 1, amount: 1 } }],
+            totals: [{ $group: { _id: null, total: { $sum: "$amount" }, count: { $sum: 1 } } }],
+          },
+        },
       ]);
       const totals = result?.totals?.[0] ?? { total: 0, count: 0 };
       return { ...pageData(result?.items ?? [], totals.count, paging), total: r2(totals.total) };

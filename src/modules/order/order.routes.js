@@ -1,7 +1,7 @@
 import { requireAdmin, requireAuthenticated, requireCustomer, requireDeliveryPartner, requireSeller } from "../../shared/http/auth-guards.js";
 import { HttpError } from "../../shared/http/http-error.js";
 import { createOrderController } from "./order.controller.js";
-import { cancelSchema, deliveryEarningSchema, idParamsSchema, idempotencyHeadersSchema, otpSchema, paginationQuerySchema, placeOrderSchema, rejectSchema, sellerOrdersQuerySchema, shopOrderParamsSchema } from "./order.schema.js";
+import { cancelSchema, deliveryEarningSchema, deliveryEarningsByDateQuerySchema, idParamsSchema, idempotencyHeadersSchema, otpSchema, paginationQuerySchema, placeOrderSchema, rejectSchema, sellerOrdersQuerySchema, shopOrderParamsSchema } from "./order.schema.js";
 
 async function requireOrderViewer(request) {
   await requireAuthenticated(request);
@@ -26,7 +26,7 @@ export default async function orderRoutes(app, { service }) {
   app.patch("/:order_id/shop-orders/:shop_order_id/reject", { onRequest: requireSeller, schema: { params: shopOrderParamsSchema, body: rejectSchema } }, controller.sellerReject);
   app.get("/delivery/tasks", { onRequest: requireDeliveryPartner, schema: { querystring: paginationQuerySchema } }, controller.availableTasks);
   app.get("/delivery/my-tasks", { onRequest: requireDeliveryPartner, schema: { querystring: paginationQuerySchema } }, controller.myTasks);
-  app.get("/delivery/earnings", { onRequest: requireDeliveryPartner, schema: { querystring: paginationQuerySchema } }, controller.deliveryEarnings);
+  app.get("/delivery/earnings-by-date", { onRequest: requireDeliveryPartner, schema: { querystring: deliveryEarningsByDateQuerySchema } }, controller.deliveryEarningsByDate);
   app.patch("/:order_id/delivery/earning", { onRequest: requireAdmin, schema: { params: idParamsSchema, body: deliveryEarningSchema } }, controller.setDeliveryEarning);
   app.patch("/:order_id/delivery/accept", { onRequest: requireDeliveryPartner, schema: { params: idParamsSchema } }, controller.acceptTask);
   app.patch("/:order_id/shop-orders/:shop_order_id/pickup", { onRequest: requireDeliveryPartner, schema: { params: shopOrderParamsSchema, body: otpSchema } }, controller.verifyPickup);

@@ -232,7 +232,12 @@ export function fixtureServices(webhook) {
       sellerTransition: (_seller, _params, status) => sellerOrder(status),
       refreshPickupOtp: () => ({ pickup_otp: otp() }), refreshCustomerOtp: () => ({ customer_otp: otp() }),
       availableTasks: () => page(), myTasks: () => page(),
-      deliveryEarnings: () => ({ ...page(), total: 0 }), acceptTask: () => deliveryOrder("packed"),
+      deliveryEarningsByDate: (_partner, { page, limit }) => ({
+        items: [{ order_id: ids.order_id, amount: 30 }],
+        pagination: { page, limit, total: 1, total_pages: 1 },
+        total: 30,
+      }),
+      acceptTask: () => deliveryOrder("packed"),
       verifyPickup: () => deliveryOrder("out_for_delivery"), verifyCustomerOtp: () => deliveryOrder("out_for_delivery"),
       setDeliveryEarning: (_id, earning_amount) => ({ order_id: ids.order_id, earning_amount }),
       completeDelivery: () => deliveryOrder("delivered"),

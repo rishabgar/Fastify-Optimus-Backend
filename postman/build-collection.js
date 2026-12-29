@@ -52,6 +52,7 @@ const queryExamples = {
   "/shopFavourites": { longitude: "{{longitude}}", latitude: "{{latitude}}" },
   "/categories": { shop_type_id: "{{shop_type_id}}" },
   "/orders/seller": { status: "active", page: 1, limit: 10 },
+  "/orders/delivery/earnings-by-date": { date: "2026-12-29" },
   "/cart/seller_product_id/:seller_product_id/shop_id/:shop_id/product_category_id/:product_category_id": { user_id: "{{user_id}}" },
 };
 const names = {
@@ -170,6 +171,10 @@ function edgeCases(route, base) {
     add("Delivered seller orders", 200, { query: { ...base.query, status: "delivered" } });
     add("Rejected and cancelled seller orders", 200, { query: { ...base.query, status: "rejected_cancelled" } });
     add("Unsupported seller order status filter", 400, { query: { ...base.query, status: "unknown" } });
+  }
+  if (path === "/orders/delivery/earnings-by-date") {
+    add("All-time earnings", 200, { query: {} });
+    add("Invalid date format", 400, { query: { date: "29-12-2026" } });
   }
   if (schema.body) {
     const required = schema.body.required?.[0];
@@ -390,6 +395,7 @@ function description(route) {
   if (schema.body?.properties) lines.push(`JSON body fields: ${Object.keys(schema.body.properties).join(", ")}.`);
   if (path === "/orders/seller") lines.push("Each entry in shop_orders includes its fulfillment status. Use status=active for processing, accepted, packed, and out-for-delivery shop orders. Orders with a processing shop order appear first, and each group is newest first. Use status=delivered or status=rejected_cancelled to include matching current and archived shop orders, newest first.");
   if (path === "/orders/seller/summary") lines.push("Returns monthly and all-time shop-order counts, all-time counts by status, and INR income for today, this month, this week, and this year. The monthly count uses the order placement date in Asia/Kolkata. Weeks start Monday.");
+  if (path === "/orders/delivery/earnings-by-date") lines.push("Returns paginated order earnings for the authenticated delivery partner, newest first. Optional date uses YYYY-MM-DD in Asia/Kolkata. Omit date for all-time earnings. The total covers all matching orders across all pages.");
   if (path === webhookPath) lines.push("Use sandbox provider headers signed for the exact raw body. The fixture event only demonstrates an authenticated ignored event.");
   if (path !== "/orders/seller/summary" && (path.startsWith("/orders/") || path.startsWith("/payments/orders/"))) lines.push("Use an independently seeded order in the required state for this request.");
   return lines.join("\n\n");

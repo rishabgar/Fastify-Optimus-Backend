@@ -23,6 +23,7 @@ import sellerObligationModel from "../seller-settlement/seller-obligation.model.
 import { createSellerSettlementService } from "../seller-settlement/index.js";
 import shopModel from "../shop/shop.model.js";
 import { userModel } from "../user/user.model.js";
+import deliveryEarningModel from "./delivery-earning.model.js";
 import orderModule from "./index.js";
 import orderHistoryModel from "./order-history.model.js";
 import { kolkataIncomePeriodStarts } from "./order.logic.js";
@@ -144,6 +145,50 @@ test(
       Object.values(mongoose.models).map((model) => model.init()),
     );
     const service = createOrderService();
+
+    await t.test("delivery earnings use the Kolkata calendar date and total the full match", async (t) => {
+      const partnerId = new Types.ObjectId();
+      const otherPartnerId = new Types.ObjectId();
+      const [before, start, last, after, other] = [
+        "2026-12-28T18:29:59.999Z",
+        "2026-12-28T18:30:00.000Z",
+        "2026-12-29T18:29:59.999Z",
+        "2026-12-29T18:30:00.000Z",
+        "2026-12-29T00:00:00.000Z",
+      ].map((timestamp, index) => ({
+        delivery_partner_id: index === 4 ? otherPartnerId : partnerId,
+        order_id: new Types.ObjectId(),
+        amount: (index + 1) * 10,
+        createdAt: new Date(timestamp),
+      }));
+      await deliveryEarningModel.insertMany([before, start, last, after, other]);
+
+      const app = Fastify();
+      t.after(() => app.close());
+      await app.register(fastifyJwt, { secret: "order-test-secret" });
+      await app.register(orderRoutes, { prefix: "/orders", service });
+      const get = (url, role = "delivery_partner") => app.inject({
+        url,
+        headers: { authorization: `Bearer ${app.jwt.sign({ user_id: String(partnerId), role })}` },
+      });
+      const endpoint = "/orders/delivery/earnings-by-date";
+
+      const filtered = await get(`${endpoint}?date=2026-12-29&limit=1`);
+      assert.equal(filtered.statusCode, 200);
+      assert.deepEqual(filtered.json().data, {
+        items: [{ order_id: String(last.order_id), amount: 30 }],
+        pagination: { page: 1, limit: 1, total: 2, total_pages: 2 },
+        total: 50,
+      });
+
+      const all = await get(endpoint);
+      assert.equal(all.statusCode, 200);
+      assert.deepEqual(all.json().data.items.map((item) => item.order_id), [after, last, start, before].map((entry) => String(entry.order_id)));
+      assert.equal(all.json().data.total, 100);
+      assert.equal((await get(`${endpoint}?date=2026-02-29`)).statusCode, 400);
+      assert.equal((await get(endpoint, "customer")).statusCode, 403);
+      assert.equal((await get("/orders/delivery/earnings")).statusCode, 404);
+    });
 
     await t.test("seller summary counts only the seller's shops and calculates eligible income", async () => {
       const seller = new Types.ObjectId();

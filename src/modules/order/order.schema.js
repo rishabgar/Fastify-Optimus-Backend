@@ -17,6 +17,14 @@ export const paginationQuerySchema = {
   },
 };
 
+export const deliveryEarningsByDateQuerySchema = {
+  ...paginationQuerySchema,
+  properties: {
+    ...paginationQuerySchema.properties,
+    date: { type: "string", pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", maxLength: 10 },
+  },
+};
+
 export const sellerOrdersQuerySchema = {
   ...paginationQuerySchema,
   properties: {
